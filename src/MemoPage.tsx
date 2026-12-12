@@ -72,15 +72,14 @@ function MemoView({
   const lock = useQuery(api.locks.get, { threadId });
   const acquireLock = useMutation(api.locks.acquire);
   const releaseLock = useMutation(api.locks.release);
-  const me = useQuery(api.users.me);
   const now = useNow(lock ? 5_000 : null);
   const lockedBy = lock && !lock.mine && lock.expiresAt > now ? lock.name : null;
 
   /** Take the lock, then open the editor with the given starting text. */
   const beginEdit = useCallback(
-    async (startTitle: string, startContent: string, force = false) => {
+    async (startTitle: string, startContent: string) => {
       setError(null);
-      const res = await acquireLock({ threadId, force });
+      const res = await acquireLock({ threadId });
       if (!res.ok) {
         setError(`${res.name} is editing this memo right now. Try again when they're done.`);
         return;
@@ -96,7 +95,7 @@ function MemoView({
     [acquireLock, threadId, memo],
   );
   const startEditing = useCallback(
-    (force = false) => void beginEdit(memo.title, memo.content, force),
+    () => void beginEdit(memo.title, memo.content),
     [beginEdit, memo],
   );
 
@@ -106,7 +105,7 @@ function MemoView({
     const beat = setInterval(() => {
       acquireLock({ threadId })
         .then((res) => {
-          if (!res.ok) setError(`${res.name} took over editing. Copy anything you need before leaving.`);
+          if (!res.ok) setError(`${res.name} started editing after your session expired. Copy anything you need before leaving.`);
         })
         .catch(() => {});
     }, 30_000);
@@ -227,25 +226,13 @@ function MemoView({
         ) : (
           <>
             {lockedBy !== null && <span className="badge">✏️ {lockedBy} is editing</span>}
-            {lockedBy !== null && me?.isSuperAdmin ? (
-              <button
-                className="danger"
-                onClick={() => {
-                  if (window.confirm(`Take over editing from ${lockedBy}? Their unsaved changes may conflict.`))
-                    startEditing(true);
-                }}
-              >
-                Take over
-              </button>
-            ) : (
-              <button
-                onClick={() => startEditing()}
-                disabled={lockedBy !== null}
-                title={lockedBy !== null ? `${lockedBy} is editing` : undefined}
-              >
-                Edit
-              </button>
-            )}
+            <button
+              onClick={startEditing}
+              disabled={lockedBy !== null}
+              title={lockedBy !== null ? `${lockedBy} is editing` : undefined}
+            >
+              Edit
+            </button>
           </>
         )}
         <UserBadge />
@@ -260,7 +247,7 @@ function MemoView({
           </span>
           {someoneElseSaved && (
             <>
-              <button className="secondary" onClick={() => startEditing()}>
+              <button className="secondary" onClick={startEditing}>
                 Load their version (discard mine)
               </button>
               <button className="danger" onClick={() => void doSave(true)}>

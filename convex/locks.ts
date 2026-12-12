@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { currentUser, isSuperAdmin, requireGuildMember } from "./access";
+import { currentUser, requireGuildMember } from "./access";
 
 /** A lock lasts this long without a heartbeat (the editor sends one every 30 s). */
 export const LOCK_TTL_MS = 90_000;
@@ -38,17 +38,17 @@ export const get = query({
 
 /** Take the lock (or renew our own). Fails with the holder's name if someone else has it. */
 export const acquire = mutation({
-  args: { threadId: v.string(), force: v.optional(v.boolean()) },
+  args: { threadId: v.string() },
   returns: v.union(
     v.object({ ok: v.literal(true) }),
     v.object({ ok: v.literal(false), name: v.string() }),
   ),
-  handler: async (ctx, { threadId, force }) => {
+  handler: async (ctx, { threadId }) => {
     const user = await requireGuildMember(ctx, await memoGuild(ctx, threadId));
     const now = Date.now();
     const lock = await findLock(ctx, threadId);
     const heldByOther = lock !== null && lock.userId !== user._id && lock.expiresAt > now;
-    if (heldByOther && !(force && isSuperAdmin(user))) {
+    if (heldByOther) {
       return { ok: false as const, name: lock.name };
     }
     const fields = { userId: user._id, name: user.name, expiresAt: now + LOCK_TTL_MS };
