@@ -81,6 +81,9 @@ export const listByCategory = query({
   },
 });
 
+// Saves by the same person within this window count as one history entry.
+const MERGE_WINDOW_MS = 30 * 60_000;
+
 // One thread notice per burst of saves: sent this long after the last save.
 const NOTICE_DELAY_MS = 60_000;
 
@@ -104,8 +107,11 @@ export const save = mutation({
       return { ok: false as const, currentVersion: existing.version };
     }
 
-    // Keep the previous content in history
-    await ctx.db.insert("revisions", {
+    // Keep the previous content in history, unless the same person saved it
+    // less than MERGE_WINDOW_MS ago: then their saves fold into one history entry.
+    const sameBurst =
+      existing.updatedBy === author && Date.now() - existing.updatedAt < MERGE_WINDOW_MS;
+    if (!sameBurst) await ctx.db.insert("revisions", {
       threadId: existing.threadId,
       version: existing.version,
       title: existing.title,

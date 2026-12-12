@@ -3,7 +3,9 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import Markdown from "./Markdown";
 import UserBadge from "./UserBadge";
-import { categoryPath, timeAgo } from "./util";
+import { categoryPath, setLeaveGuard, timeAgo } from "./util";
+
+const UNSAVED_PROMPT = "You have unsaved changes. Leave without saving?";
 import { Link } from "./Link";
 import { formatMarkdown } from "./format";
 import RecentList from "./RecentList";
@@ -58,9 +60,14 @@ function MemoView({
   const currentVersion = memo?.version ?? 0;
   const someoneElseSaved = editing && currentVersion !== baseVersion;
 
+  // What the memo looked like when editing started; differences from it are unsaved changes.
+  const [saved, setSaved] = useState({ title: "", content: "" });
+  const dirty = editing && (title !== saved.title || content !== saved.content);
+
   const startEditing = useCallback(() => {
     setTitle(memo?.title ?? "");
     setContent(memo?.content ?? "");
+    setSaved({ title: memo?.title ?? "", content: memo?.content ?? "" });
     setBaseVersion(memo?.version ?? 0);
     setError(null);
     setEditing(true);
@@ -68,6 +75,11 @@ function MemoView({
 
   const doSave = useCallback(
     async (force = false) => {
+      // Nothing changed: just leave edit mode (no new version, no Discord notice).
+      if (!force && title === saved.title && content === saved.content) {
+        setEditing(false);
+        return;
+      }
       setSaving(true);
       setError(null);
       try {
@@ -96,7 +108,7 @@ function MemoView({
         setSaving(false);
       }
     },
-    [save, threadId, title, content, baseVersion, currentVersion],
+    [save, threadId, title, content, baseVersion, currentVersion, saved],
   );
 
   const doFormat = useCallback(async () => {
@@ -127,13 +139,22 @@ function MemoView({
     return () => window.removeEventListener("keydown", onKey);
   }, [editing, saving, someoneElseSaved, doSave, formatting, doFormat]);
 
-  // Warn before closing the tab while editing
+  // Unsaved changes: ask before closing the tab or leaving the memo
   useEffect(() => {
-    if (!editing) return;
+    if (!dirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [editing]);
+    const release = setLeaveGuard(UNSAVED_PROMPT);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      release();
+    };
+  }, [dirty]);
+
+  const cancelEditing = () => {
+    if (dirty && !window.confirm(UNSAVED_PROMPT)) return;
+    setEditing(false);
+  };
 
   return (
     <div className="page">
@@ -164,11 +185,16 @@ function MemoView({
             >
               {formatting ? "Formatting…" : "Format"}
             </button>
-            <button className="secondary" onClick={() => setEditing(false)} disabled={saving}>
+            <button className="secondary" onClick={cancelEditing} disabled={saving}>
               Cancel
             </button>
-            <button onClick={() => void doSave()} disabled={saving || someoneElseSaved}>
-              {saving ? "Saving…" : "Save (Ctrl+S)"}
+            <button
+              className={dirty ? "unsaved" : undefined}
+              onClick={() => void doSave()}
+              disabled={saving || someoneElseSaved}
+              title={dirty ? "You have unsaved changes" : "No changes yet"}
+            >
+              {saving ? "Saving…" : dirty ? "● Save (Ctrl+S)" : "Save (Ctrl+S)"}
             </button>
           </>
         ) : (
@@ -229,6 +255,7 @@ function MemoView({
             <History
               threadId={threadId}
               onRestore={(r) => {
+                setSaved({ title: memo.title, content: memo.content });
                 setTitle(r.title);
                 setContent(r.content);
                 setBaseVersion(memo.version);

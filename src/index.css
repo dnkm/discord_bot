@@ -110,3 +110,4 @@ button.discord { background: #5865f2; padding: 10px 20px; font-size: 16px; }
 .guild-head { display: flex; align-items: baseline; gap: 10px; border-bottom: 2px solid var(--border); }
 .guild-head h2 { margin: 0 0 6px; font-size: 18px; }
 .pending { margin-top: 8px; }
+button.unsaved { background: #f0b232; color: #1e1f22; font-weight: 600; }

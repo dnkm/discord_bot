@@ -8,7 +8,19 @@ export function timeAgo(ts: number): string {
   return new Date(ts).toLocaleString();
 }
 
+let leaveGuard: string | null = null;
+
+/** While set, in-app navigation asks for confirmation with this message. Returns a release function. */
+export function setLeaveGuard(message: string): () => void {
+  leaveGuard = message;
+  return () => {
+    if (leaveGuard === message) leaveGuard = null;
+  };
+}
+
 export function navigate(to: string) {
+  if (leaveGuard !== null && !window.confirm(leaveGuard)) return;
+  leaveGuard = null;
   window.history.pushState(null, "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
