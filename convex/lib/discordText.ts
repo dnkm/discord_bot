@@ -5,7 +5,8 @@ const DISCORD_LIMIT = 2000;
 /**
  * Discord chat has no tables, so table blocks go in a code block, where the
  * aligned columns from Format line up in the monospace font. Headings deeper
- * than ### aren't supported either, so they become bold lines.
+ * than ### aren't supported either, so they become bold lines. Images and
+ * task boxes are rewritten by inlineForDiscord.
  */
 export function toDiscordMarkdown(md: string): string {
   const out: string[] = [];
@@ -17,11 +18,28 @@ export function toDiscordMarkdown(md: string): string {
     if (isTableLine && !inTable) out.push("```");
     if (!isTableLine && inTable) out.push("```");
     inTable = isTableLine;
-    const deepHeading = !inFence && !isTableLine && line.match(/^#{4,6}\s+(.*)$/);
-    out.push(deepHeading ? `**${deepHeading[1]}**` : line);
+    if (inFence || isTableLine) {
+      out.push(line);
+      continue;
+    }
+    const deepHeading = line.match(/^#{4,6}\s+(.*)$/);
+    out.push(deepHeading ? `**${deepHeading[1]}**` : inlineForDiscord(line));
   }
   if (inTable) out.push("```");
   return out.join("\n").trim();
+}
+
+/**
+ * Discord doesn't render ![alt](url). Show it as "🖼️ Image: url" instead; Discord
+ * then previews the image under the message. Task list boxes become ☐ / ☑.
+ */
+function inlineForDiscord(line: string): string {
+  return line
+    .replace(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (_, alt: string, url: string) =>
+      alt.trim() ? `🖼️ ${alt.trim()}: ${url}` : `🖼️ Image: ${url}`,
+    )
+    .replace(/^(\s*[-*+]\s+)\[ \]\s/, "$1☐ ")
+    .replace(/^(\s*[-*+]\s+)\[[xX]\]\s/, "$1☑ ");
 }
 
 /** A memo as one Discord message: title, body (cut to fit) and a link to the full memo. */
