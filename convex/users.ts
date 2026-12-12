@@ -1,13 +1,7 @@
-import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { vDiscordProfile } from "@convex-dev/auth/methods/discord/server";
-import {
-  internalMutation,
-  internalQuery,
-  query,
-  type MutationCtx,
-  type QueryCtx,
-} from "./_generated/server";
+import { internalMutation, internalQuery, query } from "./_generated/server";
+import { addGuildMember, currentUser as loadCurrentUser, isSuperAdmin } from "./access";
 
 const vMethod = v.object({ name: v.literal("discord"), profile: vDiscordProfile });
 
@@ -16,17 +10,7 @@ export const createUser = internalMutation({
   returns: v.id("users"),
   handler: async (ctx, { method }) => {
     const { id, name, avatarUrl } = method.profile;
-    // Already confirmed via /memo: member right away
-    const known = await ctx.db
-      .query("knownMembers")
-      .withIndex("by_discordId", (q) => q.eq("discordId", id))
-      .unique();
-    return await ctx.db.insert("users", {
-      discordId: id,
-      name,
-      avatarUrl,
-      isMember: known !== null,
-    });
+    return await ctx.db.insert("users", { discordId: id, name, avatarUrl });
   },
 });
 
@@ -46,37 +30,23 @@ export const onSignIn = internalMutation({
 export const me = query({
   args: {},
   handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (userId === null) return null;
-    const user = await ctx.db.get("users", userId);
+    const user = await loadCurrentUser(ctx);
     if (user === null) return null;
-    return { name: user.name, avatarUrl: user.avatarUrl, isMember: user.isMember };
+    return { name: user.name, avatarUrl: user.avatarUrl, isSuperAdmin: isSuperAdmin(user) };
   },
 });
 
 /** For actions: the signed-in user's document (auth carries over from the action). */
 export const currentUser = internalQuery({
   args: {},
-  handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    return userId === null ? null : await ctx.db.get("users", userId);
-  },
+  handler: async (ctx) => loadCurrentUser(ctx),
 });
 
-export const setMember = internalMutation({
-  args: { userId: v.id("users"), isMember: v.boolean() },
+export const addMember = internalMutation({
+  args: { discordId: v.string(), guildId: v.string() },
   returns: v.null(),
-  handler: async (ctx, { userId, isMember }) => {
-    await ctx.db.patch("users", userId, { isMember });
+  handler: async (ctx, { discordId, guildId }) => {
+    await addGuildMember(ctx, discordId, guildId);
     return null;
   },
 });
-
-/** Throws unless the caller is signed in and a confirmed server member. */
-export async function requireMember(ctx: QueryCtx | MutationCtx) {
-  const userId = await getAuthUserId(ctx);
-  if (userId === null) throw new Error("Please sign in.");
-  const user = await ctx.db.get("users", userId);
-  if (user === null || !user.isMember) throw new Error("Only members of the company Discord server can access memos.");
-  return user;
-}

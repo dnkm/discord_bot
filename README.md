@@ -13,8 +13,11 @@ A shared markdown memo attached to each Discord thread. Use it to write down dec
 - When someone saves, everyone viewing the memo sees it right away.
 - If someone else saves while you are editing, you get a warning and can either load their version or overwrite with yours. Nothing is overwritten silently.
 - Every save keeps the previous version in **History**, and you can edit from any earlier version.
-- Sign in with Discord. Only members of the company Discord server get in. History shows Discord names.
-- Type `/memo` in a thread and the bot replies with that thread's memo link. There is no bot server: a Convex HTTP endpoint handles the command.
+- Sign in with Discord. A memo opens for anyone who is a member of the Discord server it was made in. History shows Discord names.
+- Memos are grouped by Discord category. The link at the top left of a memo goes to the list of memos in the same category. There is no list of all memos for regular users.
+- Works across several Discord servers; each memo remembers its server and category.
+- **Super admin** (Discord user IDs in `SUPER_ADMIN_DISCORD_IDS`): the home page lists every server with memos → its categories (Uncategorized included) → the category's memo list, with a Delete button on each memo.
+- Type `/memo` in a thread (or a channel) and the bot replies with its memo link. There is no bot server: a Convex HTTP endpoint handles the command. Running `/memo` again refreshes the memo's category, e.g. after the channel moved.
 - One minute after a save (or after the last of several saves), the thread gets a single "📝 X updated the memo" notice.
 
 ## Discord app setup (once)
@@ -27,15 +30,17 @@ A shared markdown memo attached to each Discord thread. Use it to write down dec
    Under **Redirects**, add `https://<deployment>.convex.site/oauth/discord/callback`.
    (`npx convex env get CONVEX_SITE_URL` shows the address.)
 4. On **Bot**, click **Reset Token** to get the bot token.
-5. On **OAuth2 → URL Generator**, pick scopes `bot` and `applications.commands` and permissions `View Channels`, `Send Messages`, `Send Messages in Threads`. Open the generated URL to invite the bot to the company server.
-6. In Discord, turn on Settings → Advanced → **Developer Mode**, then right-click the server icon → **Copy Server ID**.
+5. On **OAuth2 → URL Generator**, pick scopes `bot` and `applications.commands` and permissions `View Channels`, `Send Messages`, `Send Messages in Threads`. Open the generated URL to invite the bot to each server.
+   On **Bot**, turning off **Public Bot** keeps other people from adding it to their servers.
+6. In Discord, turn on Settings → Advanced → **Developer Mode**. Right-click each server icon → **Copy Server ID**, and right-click your own name → **Copy User ID**.
 7. Set the Convex environment variables:
    ```bash
    npx convex env set AUTH_DISCORD_CLIENT_ID <Client ID>
    npx convex env set AUTH_DISCORD_CLIENT_SECRET <Client Secret>
    npx convex env set DISCORD_PUBLIC_KEY <Public Key>
    npx convex env set DISCORD_BOT_TOKEN <bot token>
-   npx convex env set DISCORD_GUILD_ID <server ID>
+   npx convex env set DISCORD_GUILD_IDS <server ID>,<another server ID>
+   npx convex env set SUPER_ADMIN_DISCORD_IDS <your user ID>
    # The deployed web app origin (skip for local only; defaults to http://localhost:5173)
    npx convex env set SITE_URL https://memo.example.com
    ```
@@ -45,7 +50,7 @@ A shared markdown memo attached to each Discord thread. Use it to write down dec
    ```bash
    DISCORD_APP_ID=<Application ID>
    DISCORD_BOT_TOKEN=<bot token>
-   DISCORD_GUILD_ID=<server ID>
+   DISCORD_GUILD_IDS=<server ID>,<another server ID>
    ```
    ```bash
    pnpm register-commands
@@ -73,6 +78,7 @@ Cloudflare Pages works with the same build command and environment variable, out
 
 ## Limits
 
-- One Discord server (`DISCORD_GUILD_ID`).
+- Access is per server, not per channel: any member of the server can open any of its memos by link, including memos from channels they can't see in Discord. Don't put sensitive information in memos.
+- If `DISCORD_GUILD_IDS` is empty, the app works in any server the bot is in.
 - History keeps every version; the History panel shows the latest 30.
 - If a thread is deleted, its memo stays and its link keeps working.

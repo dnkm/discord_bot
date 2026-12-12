@@ -1,9 +1,13 @@
-// Registers the /memo slash command in your Discord server. Run once.
-// Usage:
-//   DISCORD_APP_ID=... DISCORD_BOT_TOKEN=... DISCORD_GUILD_ID=... node scripts/register-commands.mjs
-const { DISCORD_APP_ID, DISCORD_BOT_TOKEN, DISCORD_GUILD_ID } = process.env;
-if (!DISCORD_APP_ID || !DISCORD_BOT_TOKEN || !DISCORD_GUILD_ID) {
-  console.error("Set DISCORD_APP_ID, DISCORD_BOT_TOKEN and DISCORD_GUILD_ID.");
+// Registers the /memo slash command in each of your Discord servers. Run once per new server.
+// Usage (or put these in .env.local and run `pnpm register-commands`):
+//   DISCORD_APP_ID=... DISCORD_BOT_TOKEN=... DISCORD_GUILD_IDS=id1,id2 node scripts/register-commands.mjs
+const { DISCORD_APP_ID, DISCORD_BOT_TOKEN } = process.env;
+const guildIds = (process.env.DISCORD_GUILD_IDS ?? process.env.DISCORD_GUILD_ID ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+if (!DISCORD_APP_ID || !DISCORD_BOT_TOKEN || guildIds.length === 0) {
+  console.error("Set DISCORD_APP_ID, DISCORD_BOT_TOKEN and DISCORD_GUILD_IDS.");
   process.exit(1);
 }
 
@@ -15,19 +19,24 @@ const commands = [
   },
 ];
 
-const res = await fetch(
-  `https://discord.com/api/v10/applications/${DISCORD_APP_ID}/guilds/${DISCORD_GUILD_ID}/commands`,
-  {
-    method: "PUT",
-    headers: {
-      Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
-      "Content-Type": "application/json",
+let failed = false;
+for (const guildId of guildIds) {
+  const res = await fetch(
+    `https://discord.com/api/v10/applications/${DISCORD_APP_ID}/guilds/${guildId}/commands`,
+    {
+      method: "PUT",
+      headers: {
+        Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(commands),
     },
-    body: JSON.stringify(commands),
-  },
-);
-if (!res.ok) {
-  console.error(`Registration failed (${res.status}):`, await res.text());
-  process.exit(1);
+  );
+  if (res.ok) {
+    console.log(`✔ Registered /memo in server ${guildId}.`);
+  } else {
+    failed = true;
+    console.error(`✖ Server ${guildId}: registration failed (${res.status}):`, await res.text());
+  }
 }
-console.log("✔ Registered /memo.");
+process.exit(failed ? 1 : 0);

@@ -12,3 +12,7 @@ export function navigate(to: string) {
   window.history.pushState(null, "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
+
+export const memoPath = (threadId: string) => `/m/${threadId}`;
+export const categoryPath = (guildId: string, categoryId: string) => `/c/${guildId}/${categoryId}`;
+export const adminGuildPath = (guildId: string) => `/admin/${guildId}`;

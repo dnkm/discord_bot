@@ -14,8 +14,12 @@ const app = defineApp({
     DISCORD_PUBLIC_KEY: v.optional(v.string()),
     // Bot token for membership checks and thread notices (Developer Portal → Bot)
     DISCORD_BOT_TOKEN: v.optional(v.string()),
-    // Company Discord server ID. Only its members can access memos.
+    // Discord server IDs the app works in, comma-separated. Empty: any server the bot is in.
+    DISCORD_GUILD_IDS: v.optional(v.string()),
+    // Older single-server name for the same thing; still honored.
     DISCORD_GUILD_ID: v.optional(v.string()),
+    // Discord user IDs of super admins, comma-separated.
+    SUPER_ADMIN_DISCORD_IDS: v.optional(v.string()),
   },
 });
 

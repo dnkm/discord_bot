@@ -96,3 +96,6 @@ button.discord { background: #5865f2; padding: 10px 20px; font-size: 16px; }
   color: var(--text); padding: 2px 6px;
 }
 .user-badge img { width: 24px; height: 24px; border-radius: 50%; }
+.row { display: flex; align-items: center; gap: 10px; }
+.small-btn { padding: 2px 8px; font-size: 13px; }
+.badge { font-size: 12px; background: #4a3b12; border: 1px solid #8a6d1d; border-radius: 999px; padding: 1px 8px; }

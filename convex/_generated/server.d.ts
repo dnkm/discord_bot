@@ -35,7 +35,9 @@ type Env = {
   readonly SITE_URL: string | undefined;
   readonly DISCORD_PUBLIC_KEY: string | undefined;
   readonly DISCORD_BOT_TOKEN: string | undefined;
+  readonly DISCORD_GUILD_IDS: string | undefined;
   readonly DISCORD_GUILD_ID: string | undefined;
+  readonly SUPER_ADMIN_DISCORD_IDS: string | undefined;
 };
 
 /**

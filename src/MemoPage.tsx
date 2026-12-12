@@ -3,22 +3,41 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import Markdown from "./Markdown";
 import UserBadge from "./UserBadge";
-import { navigate, timeAgo } from "./util";
+import { categoryPath, timeAgo } from "./util";
+import { Link } from "./Link";
 import { formatMarkdown } from "./format";
 
-type Memo = {
-  threadId: string;
-  title: string;
-  content: string;
-  version: number;
-  updatedAt: number;
-  updatedBy: string;
-};
+import type { Doc } from "../convex/_generated/dataModel";
+import { Centered } from "./Gate";
+import { MembershipCheck, NotFound } from "./Access";
 
-type Revision = Omit<Memo, "threadId"> & { _id: string };
+type Memo = Doc<"memos">;
+type Revision = Doc<"revisions">;
 
 export default function MemoPage({ threadId }: { threadId: string }) {
-  const memo = useQuery(api.memos.get, { threadId }) as Memo | null | undefined;
+  const data = useQuery(api.memos.get, { threadId });
+  if (data === undefined) return <Centered>Loading…</Centered>;
+  switch (data.status) {
+    case "signed_out":
+      return <Centered>Please sign in.</Centered>;
+    case "not_found":
+      return <NotFound what="memo" />;
+    case "needs_check":
+      return <MembershipCheck guildId={data.guildId} />;
+    case "ok":
+      return <MemoView threadId={threadId} memo={data.memo} categoryName={data.categoryName} />;
+  }
+}
+
+function MemoView({
+  threadId,
+  memo,
+  categoryName,
+}: {
+  threadId: string;
+  memo: Memo;
+  categoryName: string | null;
+}) {
   const save = useMutation(api.memos.save);
 
   const [editing, setEditing] = useState(false);
@@ -102,23 +121,14 @@ export default function MemoPage({ threadId }: { threadId: string }) {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [editing]);
 
-  if (memo === undefined) {
-    return <div className="page"><p className="muted pad">Loading…</p></div>;
-  }
-
   return (
     <div className="page">
       <header className="topbar">
-        <a
-          href="/"
-          className="back"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("/");
-          }}
-        >
-          ← All memos
-        </a>
+        {memo.categoryId !== undefined && (
+          <Link className="back" to={categoryPath(memo.guildId, memo.categoryId)}>
+            ← {categoryName ?? "Memos"}
+          </Link>
+        )}
         <div className="spacer" />
         {memo && (
           <span className="muted small">

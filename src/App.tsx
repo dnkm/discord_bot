@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import MemoPage from "./MemoPage";
-import Gate from "./Gate";
+import CategoryPage from "./CategoryPage";
+import { AdminCategories, AdminGuilds } from "./Admin";
+import Gate, { Centered } from "./Gate";
 import UserBadge from "./UserBadge";
-import { navigate, timeAgo } from "./util";
 
 function usePath() {
   const [path, setPath] = useState(window.location.pathname);
@@ -16,27 +17,28 @@ function usePath() {
   return path;
 }
 
+function Route({ path }: { path: string }) {
+  let m: RegExpMatchArray | null;
+  if ((m = path.match(/^\/m\/([^/]+)\/?$/))) return <MemoPage threadId={m[1]} />;
+  if ((m = path.match(/^\/c\/([^/]+)\/([^/]+)\/?$/)))
+    return <CategoryPage guildId={m[1]} categoryId={m[2]} />;
+  if ((m = path.match(/^\/admin\/([^/]+)\/?$/))) return <AdminCategories guildId={m[1]} />;
+  return <Home />;
+}
+
 export default function App() {
   const path = usePath();
-  const match = path.match(/^\/m\/([^/]+)\/?$/);
   return (
     <Gate>
-      {match ? <MemoPage threadId={decodeURIComponent(match[1])} /> : <Home />}
+      <Route path={path} />
     </Gate>
   );
 }
 
-type MemoSummary = {
-  threadId: string;
-  title: string;
-  updatedAt: number;
-  updatedBy: string;
-};
-
 function Home() {
-  const memos = useQuery(api.memos.list) as MemoSummary[] | undefined;
-  const [newId, setNewId] = useState("");
-
+  const me = useQuery(api.users.me);
+  if (me === undefined) return <Centered>Loading…</Centered>;
+  if (me?.isSuperAdmin) return <AdminGuilds />;
   return (
     <div className="page">
       <header className="topbar">
@@ -45,49 +47,12 @@ function Home() {
         <UserBadge />
       </header>
       <main className="home">
-        <form
-          className="new-memo"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const id = newId.trim();
-            if (id) navigate(`/m/${encodeURIComponent(id)}`);
-          }}
-        >
-          <input
-            value={newId}
-            onChange={(e) => setNewId(e.target.value)}
-            placeholder="Thread ID or memo name"
-          />
-          <button type="submit">Open</button>
-        </form>
-        <p className="hint">
+        <p>
           Type <code>/memo</code> in a Discord thread to get a link to that thread's memo.
         </p>
-        <h2>Recent memos</h2>
-        {memos === undefined ? (
-          <p className="muted">Loading…</p>
-        ) : memos.length === 0 ? (
-          <p className="muted">No memos yet.</p>
-        ) : (
-          <ul className="memo-list">
-            {memos.map((m) => (
-              <li key={m.threadId}>
-                <a
-                  href={`/m/${encodeURIComponent(m.threadId)}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigate(`/m/${encodeURIComponent(m.threadId)}`);
-                  }}
-                >
-                  {m.title || "(Untitled)"}
-                </a>
-                <span className="muted">
-                  {m.updatedBy} · {timeAgo(m.updatedAt)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <p className="muted">
+          From a memo, the link at the top left shows every memo in the same Discord category.
+        </p>
       </main>
     </div>
   );
