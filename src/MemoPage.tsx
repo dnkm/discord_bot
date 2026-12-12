@@ -13,7 +13,7 @@ import RecentList from "./RecentList";
 const RichEditor = lazy(() => import("./RichEditor"));
 import { rememberMemo } from "./recent";
 
-import type { Doc } from "../convex/_generated/dataModel";
+import type { Doc, Id } from "../convex/_generated/dataModel";
 import { Centered } from "./Gate";
 import { MembershipCheck, NotFound } from "./Access";
 
@@ -97,6 +97,24 @@ function MemoView({
   const startEditing = useCallback(
     () => void beginEdit(memo.title, memo.content),
     [beginEdit, memo],
+  );
+
+  // Images dropped or pasted into the editor go to Convex file storage.
+  const generateUploadUrl = useMutation(api.files.generateUploadUrl);
+  const imageUrl = useMutation(api.files.imageUrl);
+  const uploadImage = useCallback(
+    async (file: File) => {
+      const postUrl = await generateUploadUrl({ threadId });
+      const res = await fetch(postUrl, {
+        method: "POST",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+      const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
+      return await imageUrl({ threadId, storageId });
+    },
+    [generateUploadUrl, imageUrl, threadId],
   );
 
   // Keep the lock alive while editing; notice if someone took it over.
@@ -273,6 +291,7 @@ function MemoView({
                 markdown={content}
                 onChange={setContent}
                 onParseError={setRichError}
+                uploadImage={uploadImage}
               />
             </Suspense>
           ) : (

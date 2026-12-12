@@ -1,94 +1,57 @@
-import {
-  BlockTypeSelect,
-  BoldItalicUnderlineToggles,
-  CodeToggle,
-  CreateLink,
-  DiffSourceToggleWrapper,
-  InsertCodeBlock,
-  InsertImage,
-  InsertTable,
-  InsertThematicBreak,
-  ListsToggle,
-  MDXEditor,
-  Separator,
-  UndoRedo,
-  codeBlockPlugin,
-  codeMirrorPlugin,
-  diffSourcePlugin,
-  headingsPlugin,
-  imagePlugin,
-  linkDialogPlugin,
-  linkPlugin,
-  listsPlugin,
-  markdownShortcutPlugin,
-  quotePlugin,
-  tablePlugin,
-  thematicBreakPlugin,
-  toolbarPlugin,
-} from "@mdxeditor/editor";
-import "@mdxeditor/editor/style.css";
+import { useEffect, useRef } from "react";
+import { Crepe } from "@milkdown/crepe";
+import "@milkdown/crepe/theme/common/style.css";
+import "@milkdown/crepe/theme/frame-dark.css";
 
 /**
- * WYSIWYG markdown editor (MDXEditor). The text is stored as markdown.
- * "Source" in the toolbar switches to raw markdown. If the markdown can't be
- * parsed for rich editing, onParseError fires and the parent falls back to a textarea.
+ * WYSIWYG markdown editor (Milkdown Crepe). The text is stored as markdown.
+ * Type "/" for the block menu; select text for the formatting toolbar.
+ * The parent remounts it (key) when the starting text changes.
  */
 export default function RichEditor({
   markdown,
   onChange,
   onParseError,
+  uploadImage,
 }: {
   markdown: string;
   onChange: (markdown: string) => void;
   onParseError: (error: string) => void;
+  uploadImage: (file: File) => Promise<string>;
 }) {
-  return (
-    <MDXEditor
-      className="dark-theme rich-editor"
-      contentEditableClassName="markdown rich-content"
-      markdown={markdown}
-      onChange={(md, initialNormalize) => {
-        if (!initialNormalize) onChange(md);
-      }}
-      onError={({ error }) => onParseError(error)}
-      autoFocus
-      placeholder="Start writing… (type ## for a heading, - for a list)"
-      suppressHtmlProcessing
-      plugins={[
-        headingsPlugin(),
-        listsPlugin(),
-        quotePlugin(),
-        thematicBreakPlugin(),
-        linkPlugin(),
-        linkDialogPlugin(),
-        imagePlugin(),
-        tablePlugin(),
-        codeBlockPlugin({ defaultCodeBlockLanguage: "" }),
-        codeMirrorPlugin({
-          codeBlockLanguages: { "": "Plain", js: "JavaScript", ts: "TypeScript", py: "Python", sql: "SQL", json: "JSON", bash: "Shell" },
-        }),
-        diffSourcePlugin({ viewMode: "rich-text" }),
-        markdownShortcutPlugin(),
-        toolbarPlugin({
-          toolbarContents: () => (
-            <DiffSourceToggleWrapper options={["rich-text", "source"]}>
-              <UndoRedo />
-              <Separator />
-              <BlockTypeSelect />
-              <BoldItalicUnderlineToggles />
-              <CodeToggle />
-              <Separator />
-              <ListsToggle />
-              <Separator />
-              <CreateLink />
-              <InsertImage />
-              <InsertTable />
-              <InsertCodeBlock />
-              <InsertThematicBreak />
-            </DiffSourceToggleWrapper>
-          ),
-        }),
-      ]}
-    />
-  );
+  const root = useRef<HTMLDivElement>(null);
+  // Latest callbacks without recreating the editor.
+  const handlers = useRef({ onChange, onParseError, uploadImage });
+  useEffect(() => {
+    handlers.current = { onChange, onParseError, uploadImage };
+  });
+
+  useEffect(() => {
+    if (!root.current) return;
+    const upload = (file: File) => handlers.current.uploadImage(file);
+    const crepe = new Crepe({
+      root: root.current,
+      defaultValue: markdown,
+      features: { [Crepe.Feature.Latex]: false, [Crepe.Feature.AI]: false },
+      featureConfigs: {
+        [Crepe.Feature.Placeholder]: { text: "Start writing… type / for blocks", mode: "doc" },
+        [Crepe.Feature.ImageBlock]: { onUpload: upload, inlineOnUpload: upload, blockOnUpload: upload },
+      },
+    });
+    crepe.on((listener) => {
+      listener.markdownUpdated((_ctx, md, prev) => {
+        if (md !== prev) handlers.current.onChange(md);
+      });
+    });
+    const ready = crepe.create().catch((e: unknown) => {
+      handlers.current.onParseError(e instanceof Error ? e.message : String(e));
+    });
+    return () => {
+      void ready.then(() => crepe.destroy());
+    };
+    // Created once per mount; the parent changes `key` to start over with new text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return <div ref={root} className="rich-editor" />;
 }
