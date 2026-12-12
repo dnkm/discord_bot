@@ -71,10 +71,18 @@ function MemoView({
       setSaving(true);
       setError(null);
       try {
+        // Always save formatted markdown (aligned tables etc.). Keep the text as typed if it can't be parsed.
+        let formatted = content;
+        try {
+          formatted = await formatMarkdown(content);
+          setContent(formatted);
+        } catch {
+          // ignore: save unformatted
+        }
         const res = (await save({
           threadId,
           title: title.trim(),
-          content,
+          content: formatted,
           baseVersion: force ? currentVersion : baseVersion,
         })) as { ok: boolean };
         if (res.ok) {

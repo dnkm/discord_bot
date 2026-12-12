@@ -17,6 +17,11 @@ const commands = [
     description: "Get the link to this thread's shared memo",
     type: 1,
   },
+  {
+    name: "memo-view",
+    description: "Show this thread's memo (only you see it; you can share it)",
+    type: 1,
+  },
 ];
 
 let failed = false;

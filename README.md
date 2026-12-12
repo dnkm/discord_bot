@@ -18,6 +18,8 @@ A shared markdown memo attached to each Discord thread. Use it to write down dec
 - Works across several Discord servers; each memo remembers its server and category.
 - **Super admin** (Discord user IDs in `SUPER_ADMIN_DISCORD_IDS`): the home page lists every server with memos → its categories (Uncategorized included) → the category's memo list, with a Delete button on each memo.
 - Type `/memo` in a thread (or a channel) and the bot replies with its memo link. There is no bot server: a Convex HTTP endpoint handles the command. Running `/memo` again refreshes the memo's category, e.g. after the channel moved.
+- `/memo-view` shows the thread's memo right in Discord, visible only to you, with a **Share to channel** button. Tables are shown in a code block so their columns line up; long memos are cut at 2,000 characters with a link to the rest.
+- Saving always runs Format first, so stored memos are tidy and their tables aligned.
 - Links the bot posts go to `/o/<id>`, a launcher that opens the memo in one shared browser tab and closes itself, so Discord links don't pile up tabs. This needs pop-ups allowed for the site once; if they're blocked, the link just opens the memo in its own tab, and older memo tabs close themselves where the browser allows.
 - Beside a memo, the last 5 memos opened in this browser are listed (localStorage).
 - One minute after a save (or after the last of several saves), the thread gets a single "📝 X updated the memo" notice.
@@ -48,7 +50,7 @@ A shared markdown memo attached to each Discord thread. Use it to write down dec
    ```
 8. After `npx convex dev` pushes the functions, set **General Information → Interactions Endpoint URL** to
    `https://<deployment>.convex.site/discord/interactions` and save. (Discord verifies it right away.)
-9. Register the `/memo` command. Add these to `.env.local` (it is not committed) and run:
+9. Register the `/memo` and `/memo-view` commands (run this again whenever commands change). Add these to `.env.local` (it is not committed) and run:
    ```bash
    DISCORD_APP_ID=<Application ID>
    DISCORD_BOT_TOKEN=<bot token>

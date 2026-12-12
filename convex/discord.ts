@@ -12,6 +12,7 @@ import {
 } from "./_generated/server";
 import { addGuildMember, isGuildAllowed } from "./access";
 import { UNCATEGORIZED } from "./schema";
+import { renderForDiscord as render } from "./lib/discordText";
 
 const DISCORD_API = "https://discord.com/api/v10";
 const THREAD_TYPES = new Set([10, 11, 12]);
@@ -229,6 +230,7 @@ export const notifyThread = internalAction({
 // Discord interaction types
 const PING = 1;
 const APPLICATION_COMMAND = 2;
+const MESSAGE_COMPONENT = 3;
 const PONG = 1;
 const CHANNEL_MESSAGE = 4;
 const EPHEMERAL = 1 << 6;
@@ -296,17 +298,54 @@ export const interactions = httpAction(async (ctx, request) => {
 
   const interaction = JSON.parse(body);
   if (interaction.type === PING) return json({ type: PONG });
-  if (interaction.type !== APPLICATION_COMMAND || interaction.data?.name !== "memo") {
-    return reply("Unknown command.", true);
-  }
 
   const guildId: string | undefined = interaction.guild_id;
   const user = interaction.member?.user;
   if (!guildId || !user?.id) return reply("Use this inside a server channel.", true);
   if (!isGuildAllowed(guildId)) return reply("This command isn't available in this server.", true);
+  const userName: string = user.global_name ?? user.username ?? "Someone";
+
+  // "Share to channel" button under a /memo-view preview
+  if (interaction.type === MESSAGE_COMPONENT) {
+    const customId: string = interaction.data?.custom_id ?? "";
+    if (!customId.startsWith("share:")) return reply("Unknown button.", true);
+    const threadId = customId.slice("share:".length);
+    const memo = await ctx.runQuery(internal.discord.memoForNotice, { threadId });
+    if (memo === null || memo.guildId !== guildId) return reply("That memo no longer exists.", true);
+    return reply(render(memo.title, memo.content, `${SITE_URL}/o/${threadId}`, `shared by ${userName}`));
+  }
+
+  if (interaction.type !== APPLICATION_COMMAND) return reply("Unknown command.", true);
+  const command: string = interaction.data?.name;
+  const threadId: string = interaction.channel_id;
+
+  if (command === "memo-view") {
+    const memo = await ctx.runQuery(internal.discord.memoForNotice, { threadId });
+    if (memo === null) {
+      return reply("There's no memo here yet. Use /memo to create one.", true);
+    }
+    await ctx.runMutation(internal.users.addMember, { discordId: user.id, guildId });
+    return json({
+      type: CHANNEL_MESSAGE,
+      data: {
+        content: render(memo.title, memo.content, `${SITE_URL}/o/${threadId}`),
+        flags: EPHEMERAL,
+        allowed_mentions: { parse: [] },
+        components: [
+          {
+            type: 1,
+            components: [
+              { type: 2, style: 2, label: "Share to channel", custom_id: `share:${threadId}` },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  if (command !== "memo") return reply("Unknown command.", true);
 
   const channel = interaction.channel ?? {};
-  const threadId: string = interaction.channel_id;
   const isThread = THREAD_TYPES.has(channel.type);
 
   // Discord tells us what the bot may do here. Without these the memo can't be
@@ -328,7 +367,7 @@ export const interactions = httpAction(async (ctx, request) => {
 
   await ctx.runMutation(internal.discord.handleMemoCommand, {
     discordId: user.id,
-    authorName: user.global_name ?? user.username ?? "Discord",
+    authorName: userName,
     guildId,
     threadId,
     channelId,
