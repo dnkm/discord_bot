@@ -3,7 +3,7 @@ import { useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import MemoPage from "./MemoPage";
 import CategoryPage from "./CategoryPage";
-import { AdminCategories, AdminGuilds } from "./Admin";
+import { AdminOverview } from "./Admin";
 import Gate, { Centered } from "./Gate";
 import UserBadge from "./UserBadge";
 import { useSupersededByNewerTab } from "./singleTab";
@@ -25,7 +25,6 @@ function Route({ path }: { path: string }) {
   if ((m = path.match(/^\/[mo]\/([^/]+)\/?$/))) return <MemoPage threadId={m[1]} />;
   if ((m = path.match(/^\/c\/([^/]+)\/([^/]+)\/?$/)))
     return <CategoryPage guildId={m[1]} categoryId={m[2]} />;
-  if ((m = path.match(/^\/admin\/([^/]+)\/?$/))) return <AdminCategories guildId={m[1]} />;
   return <Home />;
 }
 
@@ -63,7 +62,7 @@ function MemoApp({ path }: { path: string }) {
 function Home() {
   const me = useQuery(api.users.me);
   if (me === undefined) return <Centered>Loading…</Centered>;
-  if (me?.isSuperAdmin) return <AdminGuilds />;
+  if (me?.isSuperAdmin) return <AdminOverview />;
   return (
     <div className="page">
       <header className="topbar">

@@ -1,63 +1,99 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { requireSuperAdmin } from "./access";
 import { UNCATEGORIZED } from "./schema";
 
-/** Super admin: every server that has memos. */
-export const guilds = query({
+/**
+ * Super admin: every server with memos, each with its categories and memo counts.
+ * Counts are computed from the memos table on every read, so they are always current.
+ * Memos whose category lookup hasn't finished (or failed) are listed under "pending".
+ */
+export const overview = query({
   args: {},
   handler: async (ctx) => {
     await requireSuperAdmin(ctx);
     const memos = await ctx.db.query("memos").collect();
-    const counts = new Map<string, number>();
-    for (const m of memos) counts.set(m.guildId, (counts.get(m.guildId) ?? 0) + 1);
+
+    type Cat = { categoryId: string; name: string; count: number };
+    type Pending = { threadId: string; title: string; updatedAt: number; updatedBy: string };
+    const guilds = new Map<string, { cats: Map<string, Cat>; pending: Pending[]; total: number }>();
+
+    for (const m of memos) {
+      let g = guilds.get(m.guildId);
+      if (!g) guilds.set(m.guildId, (g = { cats: new Map(), pending: [], total: 0 }));
+      g.total++;
+      if (m.categoryId === undefined) {
+        const { threadId, title, updatedAt, updatedBy } = m;
+        g.pending.push({ threadId, title, updatedAt, updatedBy });
+        continue;
+      }
+      const c = g.cats.get(m.categoryId);
+      if (c) c.count++;
+      else g.cats.set(m.categoryId, { categoryId: m.categoryId, name: "", count: 1 });
+    }
+
     const result = [];
-    for (const [guildId, count] of counts) {
-      const g = await ctx.db
+    for (const [guildId, g] of guilds) {
+      const guild = await ctx.db
         .query("guilds")
         .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
         .unique();
-      result.push({ guildId, name: g?.name ?? guildId, count });
+      for (const c of g.cats.values()) {
+        if (c.categoryId === UNCATEGORIZED) {
+          c.name = "Uncategorized";
+          continue;
+        }
+        const row = await ctx.db
+          .query("categories")
+          .withIndex("by_guild_category", (q) =>
+            q.eq("guildId", guildId).eq("categoryId", c.categoryId),
+          )
+          .unique();
+        c.name = row?.name ?? c.categoryId;
+      }
+      const categories = [...g.cats.values()].sort((a, b) =>
+        a.categoryId === UNCATEGORIZED
+          ? 1
+          : b.categoryId === UNCATEGORIZED
+            ? -1
+            : a.name.localeCompare(b.name),
+      );
+      result.push({
+        guildId,
+        name: guild?.name ?? guildId,
+        total: g.total,
+        categories,
+        pending: g.pending,
+      });
     }
     return result.sort((a, b) => a.name.localeCompare(b.name));
   },
 });
 
-/** Super admin: every category in a server that has memos, Uncategorized included. */
-export const categories = query({
-  args: { guildId: v.string() },
+/**
+ * Super admin: look up every memo's server name, channel and category again
+ * (fixes memos stuck without a category, renamed categories and moved channels).
+ */
+export const rescan = mutation({
+  args: { guildId: v.optional(v.string()) },
+  returns: v.number(),
   handler: async (ctx, { guildId }) => {
     await requireSuperAdmin(ctx);
-    const memos = await ctx.db
-      .query("memos")
-      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
-      .collect();
-    const counts = new Map<string, number>();
-    for (const m of memos) {
-      if (m.categoryId === undefined) continue;
-      counts.set(m.categoryId, (counts.get(m.categoryId) ?? 0) + 1);
-    }
-    const guild = await ctx.db
-      .query("guilds")
-      .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
-      .unique();
-    const cats = [];
-    for (const [categoryId, count] of counts) {
-      const c = await ctx.db
-        .query("categories")
-        .withIndex("by_guild_category", (q) =>
-          q.eq("guildId", guildId).eq("categoryId", categoryId),
-        )
-        .unique();
-      cats.push({
-        categoryId,
-        name: categoryId === UNCATEGORIZED ? "Uncategorized" : (c?.name ?? categoryId),
-        count,
+    const memos = guildId
+      ? await ctx.db
+          .query("memos")
+          .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+          .collect()
+      : await ctx.db.query("memos").collect();
+    for (const [i, m] of memos.entries()) {
+      // Spread the Discord API calls out a little to stay clear of rate limits.
+      await ctx.scheduler.runAfter(i * 300, internal.discord.resolveLocation, {
+        threadId: m.threadId,
+        guildId: m.guildId,
+        channelId: m.channelId,
       });
     }
-    cats.sort((a, b) =>
-      a.categoryId === UNCATEGORIZED ? 1 : b.categoryId === UNCATEGORIZED ? -1 : a.name.localeCompare(b.name),
-    );
-    return { guildName: guild?.name ?? guildId, categories: cats };
+    return memos.length;
   },
 });
