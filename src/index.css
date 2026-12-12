@@ -151,9 +151,9 @@ button.discord { background: #5865f2; padding: 10px 20px; font-size: 16px; }
 button.unsaved { background: #f0b232; color: #1e1f22; font-weight: 600; }
 .editor-single { flex: 1; display: flex; flex-direction: column; gap: 10px; max-width: 1000px; width: 100%; margin: 0 auto; padding: 16px; }
 .plain-editor { flex: 1; min-height: 60vh; resize: vertical; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; }
-.rich-editor { flex: 1; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.rich-editor .milkdown { --crepe-color-background: var(--panel); --crepe-font-default: inherit; --crepe-font-title: inherit; min-height: 60vh; }
-.rich-editor .milkdown .ProseMirror { padding: 24px 48px; }
+.rich-editor { flex: 1; }
+.rich-editor .milkdown { --crepe-color-background: var(--bg); --crepe-font-default: inherit; --crepe-font-title: inherit; min-height: 60vh; }
+.rich-editor .milkdown .ProseMirror { padding: 8px 48px 48px; }
 .emoji-popup {
   position: absolute; z-index: 1000; min-width: 220px; max-width: 320px; padding: 4px;
   background: var(--popup-bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow);
