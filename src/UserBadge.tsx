@@ -9,9 +9,9 @@ export default function UserBadge() {
   return (
     <button
       className="user-badge"
-      title="로그아웃"
+      title="Sign out"
       onClick={() => {
-        if (window.confirm("로그아웃할까요?")) void signOut();
+        if (window.confirm("Sign out?")) void signOut();
       }}
     >
       <img src={me.avatarUrl} alt="" />

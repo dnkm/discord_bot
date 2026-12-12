@@ -16,7 +16,7 @@ export const createUser = internalMutation({
   returns: v.id("users"),
   handler: async (ctx, { method }) => {
     const { id, name, avatarUrl } = method.profile;
-    // 봇의 /memo 명령으로 이미 확인된 사람이면 바로 멤버로 인정
+    // Already confirmed via /memo: member right away
     const known = await ctx.db
       .query("knownMembers")
       .withIndex("by_discordId", (q) => q.eq("discordId", id))
@@ -30,7 +30,7 @@ export const createUser = internalMutation({
   },
 });
 
-/** 로그인할 때마다 이름과 프로필 사진을 최신으로 맞춘다. */
+/** Keep name and avatar fresh on every sign-in. */
 export const onSignIn = internalMutation({
   args: { method: vMethod, userId: v.id("users") },
   returns: v.null(),
@@ -54,7 +54,7 @@ export const me = query({
   },
 });
 
-/** 액션에서 부르는 용도: 지금 로그인한 사람의 user 문서 (로그인 정보는 액션에서 그대로 넘어온다). */
+/** For actions: the signed-in user's document (auth carries over from the action). */
 export const currentUser = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -72,11 +72,11 @@ export const setMember = internalMutation({
   },
 });
 
-/** 회사 서버 멤버로 확인된 로그인 사용자만 통과. 아니면 에러. */
+/** Throws unless the caller is signed in and a confirmed server member. */
 export async function requireMember(ctx: QueryCtx | MutationCtx) {
   const userId = await getAuthUserId(ctx);
-  if (userId === null) throw new Error("로그인이 필요해요.");
+  if (userId === null) throw new Error("Please sign in.");
   const user = await ctx.db.get("users", userId);
-  if (user === null || !user.isMember) throw new Error("회사 디스코드 서버 멤버만 볼 수 있어요.");
+  if (user === null || !user.isMember) throw new Error("Only members of the company Discord server can access memos.");
   return user;
 }

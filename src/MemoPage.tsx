@@ -4,6 +4,7 @@ import { api } from "../convex/_generated/api";
 import Markdown from "./Markdown";
 import UserBadge from "./UserBadge";
 import { navigate, timeAgo } from "./util";
+import { formatMarkdown } from "./format";
 
 type Memo = {
   threadId: string;
@@ -27,6 +28,7 @@ export default function MemoPage({ threadId }: { threadId: string }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [formatting, setFormatting] = useState(false);
 
   const currentVersion = memo?.version ?? 0;
   const someoneElseSaved = editing && currentVersion !== baseVersion;
@@ -53,10 +55,10 @@ export default function MemoPage({ threadId }: { threadId: string }) {
         if (res.ok) {
           setEditing(false);
         } else {
-          setError("그 사이에 다른 사람이 저장했어요. 내용을 확인한 뒤 다시 저장해 주세요.");
+          setError("Someone else saved in the meantime. Check their changes, then save again.");
         }
       } catch (e) {
-        setError(`저장하지 못했어요: ${(e as Error).message}`);
+        setError(`Couldn't save: ${(e as Error).message}`);
       } finally {
         setSaving(false);
       }
@@ -64,20 +66,35 @@ export default function MemoPage({ threadId }: { threadId: string }) {
     [save, threadId, title, content, baseVersion, currentVersion],
   );
 
-  // Ctrl/Cmd + S 로 저장
+  const doFormat = useCallback(async () => {
+    setFormatting(true);
+    try {
+      setContent(await formatMarkdown(content));
+      setError(null);
+    } catch (e) {
+      setError(`Couldn't format: ${(e as Error).message.split("\n")[0]}`);
+    } finally {
+      setFormatting(false);
+    }
+  }, [content]);
+
+  // Ctrl/Cmd + S to save, Shift+Alt+F to format
   useEffect(() => {
     if (!editing) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
         if (!saving && !someoneElseSaved) void doSave();
+      } else if (e.shiftKey && e.altKey && e.code === "KeyF") {
+        e.preventDefault();
+        if (!formatting) void doFormat();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, saving, someoneElseSaved, doSave]);
+  }, [editing, saving, someoneElseSaved, doSave, formatting, doFormat]);
 
-  // 편집 중에 창을 닫으려 하면 경고
+  // Warn before closing the tab while editing
   useEffect(() => {
     if (!editing) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -86,7 +103,7 @@ export default function MemoPage({ threadId }: { threadId: string }) {
   }, [editing]);
 
   if (memo === undefined) {
-    return <div className="page"><p className="muted pad">불러오는 중…</p></div>;
+    return <div className="page"><p className="muted pad">Loading…</p></div>;
   }
 
   return (
@@ -100,30 +117,38 @@ export default function MemoPage({ threadId }: { threadId: string }) {
             navigate("/");
           }}
         >
-          ← 메모 목록
+          ← All memos
         </a>
         <div className="spacer" />
         {memo && (
           <span className="muted small">
-            {memo.updatedBy}님이 {timeAgo(memo.updatedAt)} 수정 · v{memo.version}
+            Edited by {memo.updatedBy} {timeAgo(memo.updatedAt)} · v{memo.version}
           </span>
         )}
         {!editing && memo && (
           <button className="secondary" onClick={() => setShowHistory((s) => !s)}>
-            {showHistory ? "기록 닫기" : "수정 기록"}
+            {showHistory ? "Hide history" : "History"}
           </button>
         )}
         {editing ? (
           <>
+            <button
+              className="secondary"
+              onClick={() => void doFormat()}
+              disabled={formatting}
+              title="Tidy up markdown and align tables (Shift+Alt+F)"
+            >
+              {formatting ? "Formatting…" : "Format"}
+            </button>
             <button className="secondary" onClick={() => setEditing(false)} disabled={saving}>
-              취소
+              Cancel
             </button>
             <button onClick={() => void doSave()} disabled={saving || someoneElseSaved}>
-              {saving ? "저장 중…" : "저장 (Ctrl+S)"}
+              {saving ? "Saving…" : "Save (Ctrl+S)"}
             </button>
           </>
         ) : (
-          <button onClick={startEditing}>편집</button>
+          <button onClick={startEditing}>Edit</button>
         )}
         <UserBadge />
       </header>
@@ -132,16 +157,16 @@ export default function MemoPage({ threadId }: { threadId: string }) {
         <div className="banner">
           <span>
             {someoneElseSaved
-              ? `편집하는 동안 ${memo?.updatedBy ?? "누군가"}님이 새 버전을 저장했어요.`
+              ? `${memo?.updatedBy ?? "Someone"} saved a new version while you were editing.`
               : error}
           </span>
           {someoneElseSaved && (
             <>
               <button className="secondary" onClick={startEditing}>
-                새 버전 불러오기 (내 수정 버림)
+                Load their version (discard mine)
               </button>
               <button className="danger" onClick={() => void doSave(true)}>
-                내 버전으로 덮어쓰기
+                Overwrite with mine
               </button>
             </>
           )}
@@ -155,24 +180,24 @@ export default function MemoPage({ threadId }: { threadId: string }) {
               className="title-input"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="제목"
+              placeholder="Title"
             />
             <textarea
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder={"## 결론\n- ...\n\n## 논의 요약\n- ..."}
+              placeholder={"## Decision\n- ...\n\n## Discussion summary\n- ..."}
               autoFocus
             />
           </div>
           <div className="pane preview">
-            <h1 className="doc-title">{title || "(제목 없음)"}</h1>
+            <h1 className="doc-title">{title || "(Untitled)"}</h1>
             <Markdown text={content} />
           </div>
         </main>
       ) : (
         <main className="viewer">
           <article>
-            <h1 className="doc-title">{memo?.title || "(제목 없음)"}</h1>
+            <h1 className="doc-title">{memo?.title || "(Untitled)"}</h1>
             <Markdown text={memo?.content ?? ""} />
           </article>
           {showHistory && memo && (
@@ -204,11 +229,11 @@ function History({
   const revisions = useQuery(api.memos.revisions, { threadId }) as Revision[] | undefined;
   return (
     <aside className="history">
-      <h3>수정 기록</h3>
+      <h3>History</h3>
       {revisions === undefined ? (
-        <p className="muted">불러오는 중…</p>
+        <p className="muted">Loading…</p>
       ) : revisions.length === 0 ? (
-        <p className="muted">이전 버전이 없어요.</p>
+        <p className="muted">No earlier versions.</p>
       ) : (
         <ul>
           {revisions.map((r) => (
@@ -218,7 +243,7 @@ function History({
                 <div className="muted small">{timeAgo(r.updatedAt)}</div>
               </div>
               <button className="secondary" onClick={() => onRestore(r)}>
-                이 버전으로 편집
+                Edit from this
               </button>
             </li>
           ))}

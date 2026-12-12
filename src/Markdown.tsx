@@ -7,7 +7,7 @@ export default function Markdown({ text }: { text: string }) {
       {text.trim() ? (
         <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
       ) : (
-        <p className="muted">비어 있어요. "편집"을 눌러 내용을 써 보세요.</p>
+        <p className="muted">This memo is empty. Click "Edit" to start writing.</p>
       )}
     </div>
   );

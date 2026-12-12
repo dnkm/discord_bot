@@ -15,15 +15,15 @@ const DISCORD_API = "https://discord.com/api/v10";
 const SITE_URL = env.SITE_URL ?? "http://localhost:5173";
 
 /**
- * 로그인한 사람이 회사 디스코드 서버 멤버인지 봇 토큰으로 확인한다.
- * 로그인 직후 웹 화면이 한 번 부른다.
+ * Checks with the bot token whether the signed-in user is in the company server.
+ * The web app calls this once right after sign-in.
  */
 export const verifyMembership = action({
   args: {},
   returns: v.union(v.literal("member"), v.literal("not_member"), v.literal("not_configured")),
   handler: async (ctx): Promise<"member" | "not_member" | "not_configured"> => {
     const user = await ctx.runQuery(internal.users.currentUser, {});
-    if (user === null) throw new Error("로그인이 필요해요.");
+    if (user === null) throw new Error("Please sign in.");
     if (user.isMember) return "member";
 
     if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_GUILD_ID) return "not_configured";
@@ -33,14 +33,14 @@ export const verifyMembership = action({
       { headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } },
     );
     if (res.status === 404) return "not_member";
-    if (!res.ok) throw new Error(`디스코드 확인 실패 (${res.status})`);
+    if (!res.ok) throw new Error(`Discord membership check failed (${res.status})`);
 
     await ctx.runMutation(internal.users.setMember, { userId: user._id, isMember: true });
     return "member";
   },
 });
 
-/** /memo 명령을 처리할 때: 쓴 사람을 멤버로 기억하고, 스레드 메모가 없으면 만든다. */
+/** On /memo: remember the caller as a member and create the thread's memo if missing. */
 export const handleMemoCommand = internalMutation({
   args: { discordId: v.string(), threadId: v.string(), threadName: v.string() },
   returns: v.null(),
@@ -68,7 +68,7 @@ export const handleMemoCommand = internalMutation({
         content: "",
         version: 1,
         updatedAt: Date.now(),
-        updatedBy: "디스코드",
+        updatedBy: "Discord",
       });
     }
     return null;
@@ -84,14 +84,14 @@ export const memoForNotice = internalQuery({
       .unique(),
 });
 
-/** 메모가 저장되고 잠시 뒤, 그 사이 더 저장이 없었으면 스레드에 알림을 남긴다. */
+/** Shortly after a save, post a notice in the thread unless a later save happened. */
 export const notifyThread = internalAction({
   args: { threadId: v.string(), version: v.number() },
   returns: v.null(),
   handler: async (ctx, { threadId, version }) => {
     if (!env.DISCORD_BOT_TOKEN) return null;
     const memo = await ctx.runQuery(internal.discord.memoForNotice, { threadId });
-    // 그 뒤에 또 저장됐으면 그 저장의 알림이 대신 나간다.
+    // A later save sends its own notice instead.
     if (memo === null || memo.version !== version) return null;
 
     const res = await fetch(`${DISCORD_API}/channels/${threadId}/messages`, {
@@ -101,16 +101,16 @@ export const notifyThread = internalAction({
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        content: `📝 ${memo.updatedBy}님이 메모를 업데이트했어요: <${SITE_URL}/m/${threadId}>`,
+        content: `📝 ${memo.updatedBy} updated the memo: <${SITE_URL}/m/${threadId}>`,
         allowed_mentions: { parse: [] },
       }),
     });
-    if (!res.ok) console.error("스레드 알림 실패", res.status, await res.text());
+    if (!res.ok) console.error("Thread notice failed", res.status, await res.text());
     return null;
   },
 });
 
-// 디스코드 interaction 타입들
+// Discord interaction types
 const PING = 1;
 const APPLICATION_COMMAND = 2;
 const PONG = 1;
@@ -145,9 +145,9 @@ function verifySignature(body: string, signature: string, timestamp: string, pub
 }
 
 /**
- * 디스코드 Interactions Endpoint URL:
+ * Discord Interactions Endpoint URL:
  * https://<deployment>.convex.site/discord/interactions
- * 봇 서버를 따로 띄우지 않고 Convex가 슬래시 명령을 직접 받는다.
+ * Convex receives slash commands directly, so no bot server is needed.
  */
 export const interactions = httpAction(async (ctx, request) => {
   const publicKey = env.DISCORD_PUBLIC_KEY;
@@ -163,23 +163,23 @@ export const interactions = httpAction(async (ctx, request) => {
   const interaction = JSON.parse(body);
   if (interaction.type === PING) return json({ type: PONG });
   if (interaction.type !== APPLICATION_COMMAND || interaction.data?.name !== "memo") {
-    return reply("모르는 명령이에요.", true);
+    return reply("Unknown command.", true);
   }
 
   if (env.DISCORD_GUILD_ID && interaction.guild_id !== env.DISCORD_GUILD_ID) {
-    return reply("이 서버에서는 쓸 수 없어요.", true);
+    return reply("This command isn't available in this server.", true);
   }
   const discordId: string | undefined = interaction.member?.user?.id;
-  if (!discordId) return reply("서버 채널 안에서만 쓸 수 있어요.", true);
+  if (!discordId) return reply("Use this inside a server channel.", true);
 
   const channel = interaction.channel ?? {};
   const threadId: string = interaction.channel_id;
   const isThread = THREAD_TYPES.has(channel.type);
-  const threadName: string = channel.name ?? "새 메모";
+  const threadName: string = channel.name ?? "New memo";
 
   await ctx.runMutation(internal.discord.handleMemoCommand, { discordId, threadId, threadName });
 
   const url = `${SITE_URL}/m/${threadId}`;
-  const note = isThread ? "" : "\n(스레드 안에서 쓰면 스레드마다 따로 메모가 생겨요.)";
-  return reply(`📝 **${threadName}** 메모\n${url}${note}`);
+  const note = isThread ? "" : "\n(Use it inside a thread to get a separate memo per thread.)";
+  return reply(`📝 Memo for **${threadName}**\n${url}${note}`);
 });

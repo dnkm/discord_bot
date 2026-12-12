@@ -31,14 +31,14 @@ export const list = query({
 });
 
 /**
- * 번갈아 편집하는 방식: 내가 편집을 시작한 버전(baseVersion)이
- * 지금 저장된 버전과 다르면 누가 먼저 저장한 것이므로 덮어쓰지 않고 충돌을 알려준다.
+ * Turn-based editing: if the version I started editing from (baseVersion)
+ * differs from the stored one, someone saved first, so report a conflict instead of overwriting.
  */
-// 연달아 저장해도 스레드 알림은 한 번만: 마지막 저장 후 이 시간이 지나면 알린다.
+// One thread notice per burst of saves: sent this long after the last save.
 const NOTICE_DELAY_MS = 60_000;
 
 async function scheduleNotice(ctx: MutationCtx, threadId: string, version: number) {
-  // 디스코드 채널/스레드 ID(숫자)로 만든 메모만 알림을 보낸다.
+  // Only memos keyed by a Discord channel/thread ID (numeric) get notices.
   if (!/^\d{15,25}$/.test(threadId)) return;
   await ctx.scheduler.runAfter(NOTICE_DELAY_MS, internal.discord.notifyThread, {
     threadId,
@@ -79,7 +79,7 @@ export const save = mutation({
       return { ok: false as const, currentVersion: existing.version };
     }
 
-    // 이전 내용을 기록으로 남긴다
+    // Keep the previous content in history
     await ctx.db.insert("revisions", {
       threadId: existing.threadId,
       version: existing.version,

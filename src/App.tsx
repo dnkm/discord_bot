@@ -40,7 +40,7 @@ function Home() {
   return (
     <div className="page">
       <header className="topbar">
-        <h1>📝 메모장</h1>
+        <h1>📝 Memos</h1>
         <div className="spacer" />
         <UserBadge />
       </header>
@@ -56,18 +56,18 @@ function Home() {
           <input
             value={newId}
             onChange={(e) => setNewId(e.target.value)}
-            placeholder="스레드 ID 또는 메모 이름"
+            placeholder="Thread ID or memo name"
           />
-          <button type="submit">열기</button>
+          <button type="submit">Open</button>
         </form>
         <p className="hint">
-          디스코드 스레드에서 <code>/memo</code>를 치면 그 스레드 메모 링크가 생겨요.
+          Type <code>/memo</code> in a Discord thread to get a link to that thread's memo.
         </p>
-        <h2>최근 메모</h2>
+        <h2>Recent memos</h2>
         {memos === undefined ? (
-          <p className="muted">불러오는 중…</p>
+          <p className="muted">Loading…</p>
         ) : memos.length === 0 ? (
-          <p className="muted">아직 메모가 없어요.</p>
+          <p className="muted">No memos yet.</p>
         ) : (
           <ul className="memo-list">
             {memos.map((m) => (
@@ -79,7 +79,7 @@ function Home() {
                     navigate(`/m/${encodeURIComponent(m.threadId)}`);
                   }}
                 >
-                  {m.title || "(제목 없음)"}
+                  {m.title || "(Untitled)"}
                 </a>
                 <span className="muted">
                   {m.updatedBy} · {timeAgo(m.updatedAt)}
