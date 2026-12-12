@@ -12,7 +12,10 @@ import type * as access from "../access.js";
 import type * as admin from "../admin.js";
 import type * as auth from "../auth.js";
 import type * as discord from "../discord.js";
+import type * as files from "../files.js";
 import type * as http from "../http.js";
+import type * as lib_discordText from "../lib/discordText.js";
+import type * as locks from "../locks.js";
 import type * as memos from "../memos.js";
 import type * as users from "../users.js";
 
@@ -27,7 +30,10 @@ declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   auth: typeof auth;
   discord: typeof discord;
+  files: typeof files;
   http: typeof http;
+  "lib/discordText": typeof lib_discordText;
+  locks: typeof locks;
   memos: typeof memos;
   users: typeof users;
 }>;
