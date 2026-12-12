@@ -6,14 +6,62 @@
   --muted: #949ba4;
   --accent: #5865f2;
   --danger: #da373c;
+  --link: #00a8fc;
+  --error: #f23f43;
+  --warn-bg: #4a3b12;
+  --warn-border: #8a6d1d;
+  --popup-bg: #232428;
+  --row-active: #35373c;
+  --shadow: rgba(0,0,0,.4);
+  color-scheme: dark;
   font-family: "Pretendard", system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--text);
   background: var(--bg);
   line-height: 1.6;
 }
+/* Light mode simply follows the OS/browser setting. */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #ffffff;
+    --panel: #f2f3f5;
+    --border: #d4d7dc;
+    --text: #313338;
+    --muted: #5c5e66;
+    --danger: #d22d39;
+    --link: #006ce7;
+    --error: #d22d39;
+    --warn-bg: #fdf1d6;
+    --warn-border: #e6b54a;
+    --popup-bg: #ffffff;
+    --row-active: #e3e5e8;
+    --shadow: rgba(0,0,0,.15);
+    color-scheme: light;
+  }
+  /* Crepe's light "frame" palette over the dark theme we import. */
+  .rich-editor .milkdown {
+    --crepe-color-on-background: #000000;
+    --crepe-color-surface: #f7f7f7;
+    --crepe-color-surface-low: #ededed;
+    --crepe-color-on-surface: #1c1c1c;
+    --crepe-color-on-surface-variant: #4d4d4d;
+    --crepe-color-outline: #a8a8a8;
+    --crepe-color-primary: #333333;
+    --crepe-color-secondary: #cfcfcf;
+    --crepe-color-on-secondary: #000000;
+    --crepe-color-inverse: #f0f0f0;
+    --crepe-color-on-inverse: #1a1a1a;
+    --crepe-color-inline-code: #ba1a1a;
+    --crepe-color-error: #ba1a1a;
+    --crepe-color-hover: #e0e0e0;
+    --crepe-color-selected: #d5d5d5;
+    --crepe-color-inline-area: #cacaca;
+    --crepe-shadow-1: 0px 1px 3px 1px rgba(0, 0, 0, 0.15), 0px 1px 2px 0px rgba(0, 0, 0, 0.3);
+    --crepe-shadow-2: 0px 2px 6px 2px rgba(0, 0, 0, 0.15), 0px 1px 2px 0px rgba(0, 0, 0, 0.3);
+  }
+}
 * { box-sizing: border-box; }
 body { margin: 0; }
-a { color: #00a8fc; }
+a { color: var(--link); }
 button {
   background: var(--accent); color: white; border: 0; border-radius: 6px;
   padding: 6px 12px; font: inherit; cursor: pointer; white-space: nowrap;
@@ -39,7 +87,7 @@ input, textarea {
 .small { font-size: 13px; }
 .banner {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 10px 16px; background: #4a3b12; border-bottom: 1px solid #8a6d1d;
+  padding: 10px 16px; background: var(--warn-bg); border-bottom: 1px solid var(--warn-border);
 }
 .banner span { flex: 1; }
 
@@ -79,7 +127,7 @@ input, textarea {
   min-height: 100vh; display: flex; flex-direction: column; gap: 12px;
   align-items: center; justify-content: center; text-align: center; padding: 24px;
 }
-.error { color: #f23f43; }
+.error { color: var(--error); }
 button.discord { background: #5865f2; padding: 10px 20px; font-size: 16px; }
 .user-badge {
   display: flex; align-items: center; gap: 6px; background: transparent;
@@ -88,7 +136,7 @@ button.discord { background: #5865f2; padding: 10px 20px; font-size: 16px; }
 .user-badge img { width: 24px; height: 24px; border-radius: 50%; }
 .row { display: flex; align-items: center; gap: 10px; }
 .small-btn { padding: 2px 8px; font-size: 13px; }
-.badge { font-size: 12px; background: #4a3b12; border: 1px solid #8a6d1d; border-radius: 999px; padding: 1px 8px; }
+.badge { font-size: 12px; background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 999px; padding: 1px 8px; }
 .recent { width: 200px; flex-shrink: 0; border-right: 1px solid var(--border); padding-right: 16px; font-size: 14px; }
 .recent h3 { margin-top: 0; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
 .recent ul { list-style: none; padding: 0; margin: 0; }
@@ -108,9 +156,9 @@ button.unsaved { background: #f0b232; color: #1e1f22; font-weight: 600; }
 .rich-editor .milkdown .ProseMirror { padding: 24px 48px; }
 .emoji-popup {
   position: absolute; z-index: 1000; min-width: 220px; max-width: 320px; padding: 4px;
-  background: #232428; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  background: var(--popup-bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow);
 }
 .emoji-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 14px; }
-.emoji-row.active { background: #35373c; }
+.emoji-row.active { background: var(--row-active); }
 .emoji-row-img { width: 22px; height: 22px; }
 img.fluent-emoji { width: 1.25em; height: 1.25em; vertical-align: -0.25em; display: inline-block; }
