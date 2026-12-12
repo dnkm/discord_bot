@@ -12,11 +12,14 @@ A shared markdown memo attached to each Discord thread. Use it to write down dec
 - **Format** (Shift+Alt+F) tidies the markdown and aligns tables.
 - When someone saves, everyone viewing the memo sees it right away.
 - If someone else saves while you are editing, you get a warning and can either load their version or overwrite with yours. Nothing is overwritten silently.
-- Every save keeps the previous version in **History**, and you can edit from any earlier version.
+- Every save keeps the previous version in **History**. Click a version to see what it changed (removed lines in red, added in green, changed words marked). History is read-only on purpose.
+- Parts of a memo that changed since you last opened it (in this browser) are highlighted.
+- Avatars at the top show who else has the memo open right now (yellow ring: the person editing). Under the title are the avatars of everyone who has written the memo.
+- While you edit, the browser keeps a local safety copy every minute you have unsaved changes (last 5 per memo, 30 in total, in localStorage). If the tab crashed or closed, the memo shows "unsaved drafts" with **Open in editor** and **Discard**. Drafts are cleared when you save or cancel.
 - Sign in with Discord. A memo opens for anyone who is a member of the Discord server it was made in. History shows Discord names.
 - Memos are grouped by Discord category. The link at the top left of a memo goes to the list of memos in the same category. There is no list of all memos for regular users.
 - Works across several Discord servers; each memo remembers its server and category.
-- **Super admin** (Discord user IDs in `SUPER_ADMIN_DISCORD_IDS`): the home page lists every server with memos → its categories (Uncategorized included) → the category's memo list, with a Delete button on each memo.
+- **Super admin** (Discord user IDs in `SUPER_ADMIN_DISCORD_IDS`): the home page lists every server with memos → its categories (Uncategorized included) → the category's memo list, with a Delete button on each memo. Deleted memos go to the **Trash** at the bottom of the home page, where they can be restored or deleted for good; the trash empties itself after 30 days (Convex cron). Running `/memo` in the thread again also brings its memo back. Each category shows a Fluent 3D emoji icon, guessed from its name; a super admin can click the icon on the category page to pick another.
 - Type `/memo` in a thread (or a channel) and the bot replies with its memo link. There is no bot server: a Convex HTTP endpoint handles the command. Running `/memo` again refreshes the memo's category, e.g. after the channel moved.
 - `/memo-view` shows the thread's memo right in Discord, visible only to you, with a **Share to channel** button. Tables are shown in a code block so their columns line up; long memos are cut at 2,000 characters with a link to the rest.
 - Saving always runs Format first, so stored memos are tidy and their tables aligned.

@@ -5,6 +5,8 @@ import { MembershipCheck } from "./Access";
 import { Link } from "./Link";
 import MemoList from "./MemoList";
 import UserBadge from "./UserBadge";
+import CategoryIcon from "./CategoryIcon";
+import { plainName } from "./categoryNames";
 
 /** The list members see: every memo in one Discord category. */
 export default function CategoryPage({
@@ -30,7 +32,17 @@ export default function CategoryPage({
             ← All servers
           </Link>
         )}
-        <h1>📁 {data.categoryName ?? "Memos"}</h1>
+        <h1 className="category-title">
+          <CategoryIcon
+            icon={data.categoryIcon}
+            name={data.categoryName}
+            editable={isAdmin}
+            guildId={guildId}
+            categoryId={categoryId}
+            className="big"
+          />
+          {plainName(data.categoryName) ?? "Memos"}
+        </h1>
         {isAdmin && data.guildName && <span className="muted">{data.guildName}</span>}
         <div className="spacer" />
         <UserBadge />

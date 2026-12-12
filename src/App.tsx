@@ -22,7 +22,7 @@ function usePath() {
 
 function Route({ path }: { path: string }) {
   let m: RegExpMatchArray | null;
-  if ((m = path.match(/^\/[mo]\/([^/]+)\/?$/))) return <MemoPage threadId={m[1]} />;
+  if ((m = path.match(/^\/[mo]\/([^/]+)\/?$/))) return <MemoPage key={m[1]} threadId={m[1]} />;
   if ((m = path.match(/^\/c\/([^/]+)\/([^/]+)\/?$/)))
     return <CategoryPage guildId={m[1]} categoryId={m[2]} />;
   return <Home />;

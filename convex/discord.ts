@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { hexToBytes } from "@noble/curves/utils.js";
 import { internal } from "./_generated/api";
+import { findMemo } from "./memos";
 import {
   action,
   env,
@@ -76,8 +77,13 @@ export const handleMemoCommand = internalMutation({
         updatedAt: Date.now(),
         updatedBy: args.authorName,
       });
-    } else if (memo.channelId !== args.channelId || memo.guildId !== args.guildId) {
-      await ctx.db.patch(memo._id, { guildId: args.guildId, channelId: args.channelId });
+    } else {
+      // Running /memo again also takes the memo back out of the trash.
+      await ctx.db.patch(memo._id, {
+        guildId: args.guildId,
+        channelId: args.channelId,
+        deletedAt: undefined,
+      });
     }
 
     // Look up the category (and refresh names) in the background, so the reply stays fast.
@@ -194,11 +200,7 @@ export const fileMemo = internalMutation({
 
 export const memoForNotice = internalQuery({
   args: { threadId: v.string() },
-  handler: async (ctx, { threadId }) =>
-    ctx.db
-      .query("memos")
-      .withIndex("by_threadId", (q) => q.eq("threadId", threadId))
-      .unique(),
+  handler: async (ctx, { threadId }) => findMemo(ctx, threadId),
 });
 
 /** Shortly after a save, post a notice in the thread unless a later save happened. */

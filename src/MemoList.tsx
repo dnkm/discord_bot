@@ -4,6 +4,8 @@ import { Link } from "./Link";
 import { memoPath, timeAgo } from "./util";
 import { forgetMemo } from "./recent";
 
+const TRASH_DAYS = 30;
+
 type Item = { threadId: string; title: string; updatedAt: number; updatedBy: string };
 
 export default function MemoList({ memos, canDelete }: { memos: Item[]; canDelete: boolean }) {
@@ -22,7 +24,7 @@ export default function MemoList({ memos, canDelete }: { memos: Item[]; canDelet
               <button
                 className="danger small-btn"
                 onClick={() => {
-                  if (window.confirm(`Delete "${m.title || "(Untitled)"}" and all its history?`)) {
+                  if (window.confirm(`Move "${m.title || "(Untitled)"}" to the trash? You can restore it from the trash for ${TRASH_DAYS} days.`)) {
                     void remove({ threadId: m.threadId });
                     forgetMemo(m.threadId);
                   }

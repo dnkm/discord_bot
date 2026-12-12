@@ -13,9 +13,9 @@ export const overview = query({
   args: {},
   handler: async (ctx) => {
     await requireSuperAdmin(ctx);
-    const memos = await ctx.db.query("memos").collect();
+    const memos = (await ctx.db.query("memos").collect()).filter((m) => m.deletedAt === undefined);
 
-    type Cat = { categoryId: string; name: string; count: number };
+    type Cat = { categoryId: string; name: string; icon: string | null; count: number };
     type Pending = { threadId: string; title: string; updatedAt: number; updatedBy: string };
     const guilds = new Map<string, { cats: Map<string, Cat>; pending: Pending[]; total: number }>();
 
@@ -30,7 +30,7 @@ export const overview = query({
       }
       const c = g.cats.get(m.categoryId);
       if (c) c.count++;
-      else g.cats.set(m.categoryId, { categoryId: m.categoryId, name: "", count: 1 });
+      else g.cats.set(m.categoryId, { categoryId: m.categoryId, name: "", icon: null, count: 1 });
     }
 
     const result = [];
@@ -40,17 +40,14 @@ export const overview = query({
         .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
         .unique();
       for (const c of g.cats.values()) {
-        if (c.categoryId === UNCATEGORIZED) {
-          c.name = "Uncategorized";
-          continue;
-        }
         const row = await ctx.db
           .query("categories")
           .withIndex("by_guild_category", (q) =>
             q.eq("guildId", guildId).eq("categoryId", c.categoryId),
           )
           .unique();
-        c.name = row?.name ?? c.categoryId;
+        c.name = c.categoryId === UNCATEGORIZED ? "Uncategorized" : (row?.name ?? c.categoryId);
+        c.icon = row?.icon ?? null;
       }
       const categories = [...g.cats.values()].sort((a, b) =>
         a.categoryId === UNCATEGORIZED
@@ -95,5 +92,28 @@ export const rescan = mutation({
       });
     }
     return memos.length;
+  },
+});
+
+/** Super admin: set (or clear, with an empty string) the emoji shown for a category. */
+export const setCategoryIcon = mutation({
+  args: { guildId: v.string(), categoryId: v.string(), icon: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { guildId, categoryId, icon }) => {
+    await requireSuperAdmin(ctx);
+    const row = await ctx.db
+      .query("categories")
+      .withIndex("by_guild_category", (q) => q.eq("guildId", guildId).eq("categoryId", categoryId))
+      .unique();
+    const value = icon.trim() || undefined;
+    if (row !== null) await ctx.db.patch(row._id, { icon: value });
+    else
+      await ctx.db.insert("categories", {
+        guildId,
+        categoryId,
+        name: categoryId === UNCATEGORIZED ? "Uncategorized" : categoryId,
+        icon: value,
+      });
+    return null;
   },
 });

@@ -16,6 +16,7 @@
     "@milkdown/kit": "^7.25.0",
     "@noble/curves": "^2.5.0",
     "convex": "^1.51.2",
+    "diff": "^9.0.0",
     "emoji-regex": "^11.0.0",
     "emojibase-data": "^18.0.0",
     "prettier": "^3.10.2",

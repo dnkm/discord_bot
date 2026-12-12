@@ -36,6 +36,8 @@ export default defineSchema({
     guildId: v.string(),
     categoryId: v.string(),
     name: v.string(),
+    // Emoji shown for the category (set by a super admin; guessed from the name when missing)
+    icon: v.optional(v.string()),
   }).index("by_guild_category", ["guildId", "categoryId"]),
 
   // One memo per Discord thread or channel
@@ -51,10 +53,26 @@ export default defineSchema({
     version: v.number(),
     updatedAt: v.number(),
     updatedBy: v.string(),
+    // Missing on memos saved before avatars were tracked
+    updatedById: v.optional(v.id("users")),
+    // Set when a super admin deletes the memo: it sits in the trash until restored or purged
+    deletedAt: v.optional(v.number()),
   })
     .index("by_threadId", ["threadId"])
     .index("by_category", ["guildId", "categoryId"])
-    .index("by_guild", ["guildId"]),
+    .index("by_guild", ["guildId"])
+    .index("by_deletedAt", ["deletedAt"]),
+
+  // Who has a memo open right now. Kept alive by a heartbeat from the page.
+  viewers: defineTable({
+    threadId: v.string(),
+    userId: v.id("users"),
+    name: v.string(),
+    avatarUrl: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_threadId", ["threadId"])
+    .index("by_threadId_userId", ["threadId", "userId"]),
 
   // Who is editing a memo right now. Kept alive by a heartbeat while the editor is open.
   editLocks: defineTable({
@@ -64,7 +82,7 @@ export default defineSchema({
     expiresAt: v.number(),
   }).index("by_threadId", ["threadId"]),
 
-  // Previous content saved on every save, for restoring
+  // Previous content saved on every save, for History
   revisions: defineTable({
     threadId: v.string(),
     version: v.number(),
@@ -72,5 +90,6 @@ export default defineSchema({
     content: v.string(),
     updatedAt: v.number(),
     updatedBy: v.string(),
+    updatedById: v.optional(v.id("users")),
   }).index("by_threadId", ["threadId", "version"]),
 });

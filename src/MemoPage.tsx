@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import Markdown from "./Markdown";
@@ -12,6 +12,13 @@ import RecentList from "./RecentList";
 
 const RichEditor = lazy(() => import("./RichEditor"));
 import { rememberMemo } from "./recent";
+import { clearDrafts, draftsFor, onDraftsChanged, removeDraft, saveDraft, type Draft } from "./drafts";
+import { loadSeen, storeSeen } from "./seen";
+import Diff from "./Diff";
+import { Contributors, Viewers } from "./Presence";
+import { usePresence } from "./usePresence";
+import CategoryIcon from "./CategoryIcon";
+import { plainName } from "./categoryNames";
 
 import type { Doc, Id } from "../convex/_generated/dataModel";
 import { Centered } from "./Gate";
@@ -31,7 +38,14 @@ export default function MemoPage({ threadId }: { threadId: string }) {
     case "needs_check":
       return <MembershipCheck guildId={data.guildId} />;
     case "ok":
-      return <MemoView threadId={threadId} memo={data.memo} categoryName={data.categoryName} />;
+      return (
+        <MemoView
+          threadId={threadId}
+          memo={data.memo}
+          categoryName={data.categoryName}
+          categoryIcon={data.categoryIcon}
+        />
+      );
   }
 }
 
@@ -39,12 +53,15 @@ function MemoView({
   threadId,
   memo,
   categoryName,
+  categoryIcon,
 }: {
   threadId: string;
   memo: Memo;
   categoryName: string | null;
+  categoryIcon: string | null;
 }) {
   const save = useMutation(api.memos.save);
+  usePresence(threadId);
 
   useEffect(() => {
     rememberMemo(threadId, memo.title);
@@ -57,6 +74,19 @@ function MemoView({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  // History entry whose changes are shown instead of the memo
+  const [diffOf, setDiffOf] = useState<HistoryEntry | null>(null);
+
+  // Blocks this browser had seen before opening the memo; newer ones are highlighted.
+  const [seenBase, setSeenBase] = useState(() => loadSeen(threadId));
+  const [changedCount, setChangedCount] = useState(0);
+  const onBlocks = useCallback(
+    (blocks: string[]) => {
+      storeSeen(threadId, blocks);
+      setChangedCount(seenBase ? blocks.filter((b) => !seenBase.has(b)).length : 0);
+    },
+    [threadId, seenBase],
+  );
   // Remounts the editor when its content is replaced from outside (start, restore).
   const [editorKey, setEditorKey] = useState(0);
   const [richError, setRichError] = useState<string | null>(null);
@@ -132,6 +162,24 @@ function MemoView({
     };
   }, [editing, acquireLock, threadId]);
 
+  // Local safety copies while there are unsaved changes: every minute, and when the page goes away.
+  const draftNow = useRef<() => void>(() => {});
+  useEffect(() => {
+    draftNow.current = () => {
+      if (dirty) saveDraft({ threadId, title, content, baseVersion });
+    };
+  });
+  useEffect(() => {
+    if (!editing) return;
+    const timer = setInterval(() => draftNow.current(), 60_000);
+    const onHide = () => draftNow.current();
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, [editing]);
+
   // Leaving the page while editing frees the lock.
   useEffect(() => {
     if (!editing) return;
@@ -164,6 +212,9 @@ function MemoView({
         })) as { ok: boolean };
         if (res.ok) {
           setEditing(false);
+          clearDrafts(threadId);
+          // Don't highlight my own changes as new.
+          setSeenBase(null);
         } else {
           setError("Someone else saved in the meantime. Check their changes, then save again.");
         }
@@ -205,6 +256,7 @@ function MemoView({
   const cancelEditing = () => {
     if (dirty && !window.confirm(UNSAVED_PROMPT)) return;
     setEditing(false);
+    clearDrafts(threadId);
     setError(null);
   };
 
@@ -213,17 +265,24 @@ function MemoView({
       <header className="topbar">
         {memo.categoryId !== undefined && (
           <Link className="back" to={categoryPath(memo.guildId, memo.categoryId)}>
-            ← {categoryName ?? "Memos"}
+            ← <CategoryIcon icon={categoryIcon} name={categoryName} /> {plainName(categoryName) ?? "Memos"}
           </Link>
         )}
         <div className="spacer" />
+        <Viewers threadId={threadId} editingName={lockedBy} />
         {memo && (
           <span className="muted small">
             Edited by {memo.updatedBy} {timeAgo(memo.updatedAt)} · v{memo.version}
           </span>
         )}
         {!editing && memo && (
-          <button className="secondary" onClick={() => setShowHistory((s) => !s)}>
+          <button
+            className="secondary"
+            onClick={() => {
+              setShowHistory((s) => !s);
+              setDiffOf(null);
+            }}
+          >
             {showHistory ? "Hide history" : "History"}
           </button>
         )}
@@ -312,17 +371,33 @@ function MemoView({
         <main className="viewer">
           <RecentList current={threadId} />
           <article>
-            <h1 className="doc-title">{memo?.title || "(Untitled)"}</h1>
-            <Markdown text={memo?.content ?? ""} />
+            {diffOf ? (
+              <DiffView entry={diffOf} onClose={() => setDiffOf(null)} />
+            ) : (
+              <>
+                <DraftsNotice
+                  key={threadId}
+                  threadId={threadId}
+                  memoVersion={memo.version}
+                  onOpen={(d) => void beginEdit(d.title, d.content)}
+                />
+                <h1 className="doc-title">{memo.title || "(Untitled)"}</h1>
+                <Contributors threadId={threadId} />
+                {changedCount > 0 && (
+                  <p className="changed-note small">
+                    <span className="changed-dot" /> {changedCount} part{changedCount === 1 ? "" : "s"} changed
+                    since you last opened this memo.{" "}
+                    <button className="link-button" onClick={() => setSeenBase(null)}>
+                      Clear highlights
+                    </button>
+                  </p>
+                )}
+                <Markdown text={memo.content} seen={seenBase} onBlocks={onBlocks} />
+              </>
+            )}
           </article>
-          {showHistory && memo && (
-            <History
-              threadId={threadId}
-              onRestore={(r) => {
-                setShowHistory(false);
-                void beginEdit(r.title, r.content);
-              }}
-            />
+          {showHistory && (
+            <History memo={memo} selected={diffOf} onSelect={setDiffOf} />
           )}
         </main>
       )}
@@ -330,36 +405,172 @@ function MemoView({
   );
 }
 
+/** A version of the memo: the current one or an entry from revisions. */
+type HistoryEntry = {
+  key: string;
+  version: number;
+  title: string;
+  content: string;
+  updatedAt: number;
+  updatedBy: string;
+  current: boolean;
+  /** The version before it, or null when it isn't loaded (or there is none). */
+  previous: { version: number; title: string; content: string } | null;
+};
+
+/** Every version listed newest first; click one to see what it changed. Read-only on purpose. */
 function History({
-  threadId,
-  onRestore,
+  memo,
+  selected,
+  onSelect,
 }: {
-  threadId: string;
-  onRestore: (r: Revision) => void;
+  memo: Memo;
+  selected: HistoryEntry | null;
+  onSelect: (e: HistoryEntry | null) => void;
 }) {
-  const revisions = useQuery(api.memos.revisions, { threadId }) as Revision[] | undefined;
+  const revisions = useQuery(api.memos.revisions, { threadId: memo.threadId }) as
+    | Revision[]
+    | undefined;
+  if (revisions === undefined) {
+    return (
+      <aside className="history">
+        <h3>History</h3>
+        <p className="muted">Loading…</p>
+      </aside>
+    );
+  }
+  const raw = [
+    { key: "current", ...pick(memo), current: true },
+    ...revisions.map((r) => ({ key: r._id as string, ...pick(r), current: false })),
+  ];
+  const entries: HistoryEntry[] = raw.map((e, i) => {
+    const prev = raw[i + 1];
+    return {
+      ...e,
+      previous: prev ? { version: prev.version, title: prev.title, content: prev.content } : null,
+    };
+  });
   return (
     <aside className="history">
       <h3>History</h3>
-      {revisions === undefined ? (
-        <p className="muted">Loading…</p>
-      ) : revisions.length === 0 ? (
-        <p className="muted">No earlier versions.</p>
-      ) : (
+      <p className="muted small">Click a version to see what changed in it.</p>
+      <ul>
+        {entries.map((e) => (
+          <li key={e.key}>
+            <button
+              className={`history-item ${selected?.key === e.key ? "active" : ""}`}
+              onClick={() => onSelect(selected?.key === e.key ? null : e)}
+            >
+              <span>
+                v{e.version} · {e.updatedBy}
+                {e.current && <span className="muted"> (current)</span>}
+              </span>
+              <span className="muted small">{timeAgo(e.updatedAt)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+}
+
+function pick(r: { version: number; title: string; content: string; updatedAt: number; updatedBy: string }) {
+  const { version, title, content, updatedAt, updatedBy } = r;
+  return { version, title, content, updatedAt, updatedBy };
+}
+
+function DiffView({ entry, onClose }: { entry: HistoryEntry; onClose: () => void }) {
+  const prev = entry.previous;
+  return (
+    <div className="diff-view">
+      <div className="diff-head">
+        <div>
+          <strong>
+            v{entry.version}
+            {entry.current ? " (current)" : ""}
+          </strong>{" "}
+          by {entry.updatedBy} · {new Date(entry.updatedAt).toLocaleString()}
+          <div className="muted small">
+            {prev
+              ? `Changes since v${prev.version}`
+              : entry.version === 1
+                ? "The first version"
+                : "Older versions aren't kept, so this shows the whole text."}
+          </div>
+        </div>
+        <button className="secondary" onClick={onClose}>
+          Back to memo
+        </button>
+      </div>
+      {prev && prev.title !== entry.title && (
+        <p className="small">
+          Title: <del className="diff-del">{prev.title || "(Untitled)"}</del> →{" "}
+          <ins className="diff-add">{entry.title || "(Untitled)"}</ins>
+        </p>
+      )}
+      <Diff before={prev?.content ?? ""} after={entry.content} />
+    </div>
+  );
+}
+
+/** Unsaved drafts this browser kept for this memo (see drafts.ts). */
+function DraftsNotice({
+  threadId,
+  memoVersion,
+  onOpen,
+}: {
+  threadId: string;
+  memoVersion: number;
+  onOpen: (d: Draft) => void;
+}) {
+  const [drafts, setDrafts] = useState(() => draftsFor(threadId));
+  const [open, setOpen] = useState(false);
+  // (Keyed by threadId by the parent, so the initial state is always for this memo.)
+  useEffect(() => onDraftsChanged(() => setDrafts(draftsFor(threadId))), [threadId]);
+  if (drafts.length === 0) return null;
+  return (
+    <div className="drafts">
+      <div className="row">
+        <span>
+          💾 This browser kept {drafts.length} unsaved draft{drafts.length === 1 ? "" : "s"} of this memo.
+        </span>
+        <div className="spacer" />
+        <button className="secondary small-btn" onClick={() => setOpen((o) => !o)}>
+          {open ? "Hide" : "Show"}
+        </button>
+        <button
+          className="secondary small-btn"
+          onClick={() => {
+            if (window.confirm("Discard all unsaved drafts of this memo?")) clearDrafts(threadId);
+          }}
+        >
+          Discard all
+        </button>
+      </div>
+      {open && (
         <ul>
-          {revisions.map((r) => (
-            <li key={r._id}>
-              <div>
-                v{r.version} · {r.updatedBy}
-                <div className="muted small">{timeAgo(r.updatedAt)}</div>
-              </div>
-              <button className="secondary" onClick={() => onRestore(r)}>
-                Edit from this
+          {drafts.map((d) => (
+            <li key={d.savedAt} className="row">
+              <span>
+                {timeAgo(d.savedAt)} · {d.title || "(Untitled)"}{" "}
+                <span className="muted small">({d.content.length.toLocaleString()} chars)</span>
+                {d.baseVersion < memoVersion && (
+                  <span className="muted small">
+                    {" "}· started from v{d.baseVersion}, the memo is now v{memoVersion}; saving it would replace the newer changes
+                  </span>
+                )}
+              </span>
+              <div className="spacer" />
+              <button className="small-btn" onClick={() => onOpen(d)}>
+                Open in editor
+              </button>
+              <button className="secondary small-btn" onClick={() => removeDraft(threadId, d.savedAt)}>
+                Discard
               </button>
             </li>
           ))}
         </ul>
       )}
-    </aside>
+    </div>
   );
 }

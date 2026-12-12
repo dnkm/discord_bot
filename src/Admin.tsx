@@ -5,7 +5,9 @@ import { Centered } from "./Gate";
 import { Link } from "./Link";
 import MemoList from "./MemoList";
 import UserBadge from "./UserBadge";
-import { categoryPath } from "./util";
+import { categoryPath, timeAgo } from "./util";
+import CategoryIcon from "./CategoryIcon";
+import { plainName } from "./categoryNames";
 
 /** Super admin: every server, its categories and memo counts on one page. */
 export function AdminOverview() {
@@ -56,7 +58,10 @@ export function AdminOverview() {
               <ul className="memo-list">
                 {g.categories.map((c) => (
                   <li key={c.categoryId}>
-                    <Link to={categoryPath(g.guildId, c.categoryId)}>📁 {c.name}</Link>
+                    <Link className="category-link" to={categoryPath(g.guildId, c.categoryId)}>
+                      <CategoryIcon icon={c.icon} name={c.name} />
+                      {plainName(c.name)}
+                    </Link>
                     <span className="muted">{c.count}</span>
                   </li>
                 ))}
@@ -73,7 +78,58 @@ export function AdminOverview() {
             </section>
           ))
         )}
+        <Trash />
       </main>
     </div>
+  );
+}
+
+/** Deleted memos: restore, or delete for good (they are also purged after 30 days). */
+function Trash() {
+  const items = useQuery(api.memos.trash);
+  const restore = useMutation(api.memos.restore);
+  const purge = useMutation(api.memos.purge);
+  if (!items || items.length === 0) return null;
+  return (
+    <section className="guild trash">
+      <div className="guild-head">
+        <h2>🗑️ Trash</h2>
+        <span className="muted">{items.length} memos · emptied automatically after 30 days</span>
+        <div className="spacer" />
+        <button
+          className="danger small-btn"
+          onClick={() => {
+            if (window.confirm(`Delete all ${items.length} memos in the trash for good? This can't be undone.`))
+              void purge({});
+          }}
+        >
+          Empty trash
+        </button>
+      </div>
+      <ul className="memo-list">
+        {items.map((m) => (
+          <li key={m.threadId}>
+            <span>
+              {m.title || "(Untitled)"} <span className="muted small">· {m.guildName}</span>
+            </span>
+            <span className="row">
+              <span className="muted">deleted {timeAgo(m.deletedAt)}</span>
+              <button className="secondary small-btn" onClick={() => void restore({ threadId: m.threadId })}>
+                Restore
+              </button>
+              <button
+                className="danger small-btn"
+                onClick={() => {
+                  if (window.confirm(`Delete "${m.title || "(Untitled)"}" and its history for good? This can't be undone.`))
+                    void purge({ threadId: m.threadId });
+                }}
+              >
+                Delete forever
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
