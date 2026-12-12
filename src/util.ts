@@ -16,3 +16,6 @@ export function navigate(to: string) {
 export const memoPath = (threadId: string) => `/m/${threadId}`;
 export const categoryPath = (guildId: string, categoryId: string) => `/c/${guildId}/${categoryId}`;
 export const adminGuildPath = (guildId: string) => `/admin/${guildId}`;
+
+/** Name of the one browser tab that memo links from Discord reuse. */
+export const APP_WINDOW_NAME = "discord-memo-app";

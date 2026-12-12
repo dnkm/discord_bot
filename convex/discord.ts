@@ -16,6 +16,7 @@ import { UNCATEGORIZED } from "./schema";
 const DISCORD_API = "https://discord.com/api/v10";
 const THREAD_TYPES = new Set([10, 11, 12]);
 const SITE_URL = env.SITE_URL ?? "http://localhost:5173";
+// Links posted in Discord go to /o/<id>, a launcher that reuses one browser tab for memos.
 
 async function discordGet(path: string): Promise<Response> {
   return await fetch(`${DISCORD_API}${path}`, {
@@ -216,7 +217,7 @@ export const notifyThread = internalAction({
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        content: `📝 ${memo.updatedBy} updated the memo: <${SITE_URL}/m/${threadId}>`,
+        content: `📝 ${memo.updatedBy} updated the memo: <${SITE_URL}/o/${threadId}>`,
         allowed_mentions: { parse: [] },
       }),
     });
@@ -302,7 +303,7 @@ export const interactions = httpAction(async (ctx, request) => {
     title,
   });
 
-  const url = `${SITE_URL}/m/${threadId}`;
+  const url = `${SITE_URL}/o/${threadId}`;
   const note = isThread ? "" : "\n(Use it inside a thread to get a separate memo per thread.)";
   return reply(`📝 Memo for **${title}**\n${url}${note}`);
 });

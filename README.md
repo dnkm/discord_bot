@@ -18,6 +18,8 @@ A shared markdown memo attached to each Discord thread. Use it to write down dec
 - Works across several Discord servers; each memo remembers its server and category.
 - **Super admin** (Discord user IDs in `SUPER_ADMIN_DISCORD_IDS`): the home page lists every server with memos → its categories (Uncategorized included) → the category's memo list, with a Delete button on each memo.
 - Type `/memo` in a thread (or a channel) and the bot replies with its memo link. There is no bot server: a Convex HTTP endpoint handles the command. Running `/memo` again refreshes the memo's category, e.g. after the channel moved.
+- Links the bot posts go to `/o/<id>`, a launcher that opens the memo in one shared browser tab and closes itself, so Discord links don't pile up tabs. This needs pop-ups allowed for the site once; if they're blocked, the link just opens the memo in its own tab, and older memo tabs close themselves where the browser allows.
+- Beside a memo, the last 5 memos opened in this browser are listed (localStorage).
 - One minute after a save (or after the last of several saves), the thread gets a single "📝 X updated the memo" notice.
 
 ## Discord app setup (once)

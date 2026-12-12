@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import MemoPage from "./MemoPage";
@@ -7,6 +7,8 @@ import { AdminCategories, AdminGuilds } from "./Admin";
 import Gate, { Centered } from "./Gate";
 import UserBadge from "./UserBadge";
 import { useSupersededByNewerTab } from "./singleTab";
+import Launcher, { PopupHint } from "./Launcher";
+import { APP_WINDOW_NAME } from "./util";
 
 function usePath() {
   const [path, setPath] = useState(window.location.pathname);
@@ -20,7 +22,7 @@ function usePath() {
 
 function Route({ path }: { path: string }) {
   let m: RegExpMatchArray | null;
-  if ((m = path.match(/^\/m\/([^/]+)\/?$/))) return <MemoPage threadId={m[1]} />;
+  if ((m = path.match(/^\/[mo]\/([^/]+)\/?$/))) return <MemoPage threadId={m[1]} />;
   if ((m = path.match(/^\/c\/([^/]+)\/([^/]+)\/?$/)))
     return <CategoryPage guildId={m[1]} categoryId={m[2]} />;
   if ((m = path.match(/^\/admin\/([^/]+)\/?$/))) return <AdminCategories guildId={m[1]} />;
@@ -29,6 +31,18 @@ function Route({ path }: { path: string }) {
 
 export default function App() {
   const path = usePath();
+  const [fellBack, setFellBack] = useState(false);
+  const onFallback = useCallback(() => setFellBack(true), []);
+  const launch = path.match(/^\/o\/([^/]+)\/?$/);
+  if (launch && !fellBack) return <Launcher threadId={launch[1]} onFallback={onFallback} />;
+  return <MemoApp path={path} />;
+}
+
+function MemoApp({ path }: { path: string }) {
+  useEffect(() => {
+    // Mark this tab as the memo tab so launcher links reuse it.
+    window.name = APP_WINDOW_NAME;
+  }, []);
   const [superseded, dismiss] = useSupersededByNewerTab();
   return (
     <Gate>
@@ -40,6 +54,7 @@ export default function App() {
           </button>
         </div>
       )}
+      <PopupHint />
       <Route path={path} />
     </Gate>
   );
