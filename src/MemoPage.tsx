@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import Markdown from "./Markdown";
@@ -9,6 +9,8 @@ const UNSAVED_PROMPT = "You have unsaved changes. Leave without saving?";
 import { Link } from "./Link";
 import { formatMarkdown } from "./format";
 import RecentList from "./RecentList";
+
+const RichEditor = lazy(() => import("./RichEditor"));
 import { rememberMemo } from "./recent";
 
 import type { Doc } from "../convex/_generated/dataModel";
@@ -55,7 +57,9 @@ function MemoView({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
-  const [formatting, setFormatting] = useState(false);
+  // Remounts the editor when its content is replaced from outside (start, restore).
+  const [editorKey, setEditorKey] = useState(0);
+  const [richError, setRichError] = useState<string | null>(null);
 
   const currentVersion = memo?.version ?? 0;
   const someoneElseSaved = editing && currentVersion !== baseVersion;
@@ -68,6 +72,8 @@ function MemoView({
     setTitle(memo?.title ?? "");
     setContent(memo?.content ?? "");
     setSaved({ title: memo?.title ?? "", content: memo?.content ?? "" });
+    setEditorKey((k) => k + 1);
+    setRichError(null);
     setBaseVersion(memo?.version ?? 0);
     setError(null);
     setEditing(true);
@@ -111,33 +117,19 @@ function MemoView({
     [save, threadId, title, content, baseVersion, currentVersion, saved],
   );
 
-  const doFormat = useCallback(async () => {
-    setFormatting(true);
-    try {
-      setContent(await formatMarkdown(content));
-      setError(null);
-    } catch (e) {
-      setError(`Couldn't format: ${(e as Error).message.split("\n")[0]}`);
-    } finally {
-      setFormatting(false);
-    }
-  }, [content]);
 
-  // Ctrl/Cmd + S to save, Shift+Alt+F to format
+  // Ctrl/Cmd + S to save
   useEffect(() => {
     if (!editing) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
         if (!saving && !someoneElseSaved) void doSave();
-      } else if (e.shiftKey && e.altKey && e.code === "KeyF") {
-        e.preventDefault();
-        if (!formatting) void doFormat();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, saving, someoneElseSaved, doSave, formatting, doFormat]);
+  }, [editing, saving, someoneElseSaved, doSave]);
 
   // Unsaved changes: ask before closing the tab or leaving the memo
   useEffect(() => {
@@ -177,14 +169,6 @@ function MemoView({
         )}
         {editing ? (
           <>
-            <button
-              className="secondary"
-              onClick={() => void doFormat()}
-              disabled={formatting}
-              title="Tidy up markdown and align tables (Shift+Alt+F)"
-            >
-              {formatting ? "Formatting…" : "Format"}
-            </button>
             <button className="secondary" onClick={cancelEditing} disabled={saving}>
               Cancel
             </button>
@@ -224,25 +208,35 @@ function MemoView({
       )}
 
       {editing ? (
-        <main className="editor">
-          <div className="pane">
-            <input
-              className="title-input"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Title"
-            />
-            <textarea
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder={"## Decision\n- ...\n\n## Discussion summary\n- ..."}
-              autoFocus
-            />
-          </div>
-          <div className="pane preview">
-            <h1 className="doc-title">{title || "(Untitled)"}</h1>
-            <Markdown text={content} />
-          </div>
+        <main className="editor-single">
+          <input
+            className="title-input"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Title"
+          />
+          {richError === null ? (
+            <Suspense fallback={<p className="muted">Loading editor…</p>}>
+              <RichEditor
+                key={editorKey}
+                markdown={content}
+                onChange={setContent}
+                onParseError={setRichError}
+              />
+            </Suspense>
+          ) : (
+            <>
+              <p className="muted small">
+                This memo has markdown the visual editor can't handle, so it opens as plain text.
+              </p>
+              <textarea
+                className="plain-editor"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                autoFocus
+              />
+            </>
+          )}
         </main>
       ) : (
         <main className="viewer">
@@ -256,6 +250,8 @@ function MemoView({
               threadId={threadId}
               onRestore={(r) => {
                 setSaved({ title: memo.title, content: memo.content });
+                setEditorKey((k) => k + 1);
+                setRichError(null);
                 setTitle(r.title);
                 setContent(r.content);
                 setBaseVersion(memo.version);

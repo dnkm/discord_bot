@@ -111,3 +111,11 @@ button.discord { background: #5865f2; padding: 10px 20px; font-size: 16px; }
 .guild-head h2 { margin: 0 0 6px; font-size: 18px; }
 .pending { margin-top: 8px; }
 button.unsaved { background: #f0b232; color: #1e1f22; font-weight: 600; }
+.editor-single { flex: 1; display: flex; flex-direction: column; gap: 10px; max-width: 1000px; width: 100%; margin: 0 auto; padding: 16px; }
+.rich-editor { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; --baseBg: var(--panel); }
+.rich-content { min-height: 60vh; padding: 12px 16px; color: var(--text); font-family: inherit; }
+.rich-editor table { border-collapse: collapse; }
+.rich-editor th, .rich-editor td { border: 1px solid var(--border); padding: 4px 8px; }
+.plain-editor { flex: 1; min-height: 60vh; resize: vertical; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; }
+.rich-editor .cm-editor, .rich-editor .cm-gutters { background: #1e1f22 !important; color: var(--text); }
+.rich-editor .cm-gutters { border-right: 1px solid var(--border); }

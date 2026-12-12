@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@convex-dev/auth": "^2.1.0",
+    "@mdxeditor/editor": "^4.6.2",
     "@noble/curves": "^2.5.0",
     "convex": "^1.51.2",
     "prettier": "^3.10.2",
