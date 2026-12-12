@@ -22,6 +22,7 @@ A shared markdown memo attached to each Discord thread. Use it to write down dec
 - Saving always runs Format first, so stored memos are tidy and their tables aligned.
 - Links the bot posts go to `/o/<id>`, a launcher that opens the memo in one shared browser tab and closes itself, so Discord links don't pile up tabs. This needs pop-ups allowed for the site once; if they're blocked, the link just opens the memo in its own tab, and older memo tabs close themselves where the browser allows.
 - Beside a memo, the last 5 memos opened in this browser are listed (localStorage).
+- Emoji: type `:` and a few letters (e.g. `:smi`) in the editor to get suggestions; ↑/↓ to choose, Enter or Tab to insert, Esc to close. Typing a full code like `:tada:` converts it directly. Emoji in memos are shown as Microsoft Fluent Emoji 3D images (from the jsDelivr CDN), falling back to the normal emoji if an image can't load. The shortcode list is built from Emojibase by `node scripts/build-emoji-data.mjs` (output committed in `src/emoji/emojis.json`).
 - One minute after a save (or after the last of several saves), the thread gets a single "📝 X updated the memo" notice.
 
 ## Discord app setup (once)

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Crepe } from "@milkdown/crepe";
+import { $prose } from "@milkdown/kit/utils";
+import { emojiAutocomplete } from "./emoji/autocomplete";
 import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/frame-dark.css";
 
@@ -38,6 +40,7 @@ export default function RichEditor({
         [Crepe.Feature.ImageBlock]: { onUpload: upload, inlineOnUpload: upload, blockOnUpload: upload },
       },
     });
+    crepe.editor.use($prose(() => emojiAutocomplete()));
     crepe.on((listener) => {
       listener.markdownUpdated((_ctx, md, prev) => {
         if (md !== prev) handlers.current.onChange(md);
