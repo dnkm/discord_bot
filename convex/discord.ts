@@ -247,6 +247,25 @@ function reply(content: string, ephemeral = false) {
   });
 }
 
+const PERMISSIONS: [bigint, string][] = [
+  [1n << 10n, "View Channels"],
+  [1n << 11n, "Send Messages"],
+  [1n << 38n, "Send Messages in Threads"],
+];
+const ADMINISTRATOR = 1n << 3n;
+
+/** Names of the permissions the bot lacks for /memo here, from the interaction's app_permissions. */
+function missingBotPermissions(appPermissions: string | undefined, isThread: boolean): string[] {
+  if (appPermissions === undefined) return [];
+  const have = BigInt(appPermissions);
+  if (have & ADMINISTRATOR) return [];
+  return PERMISSIONS.filter(([bit, name]) => {
+    if (name === "Send Messages" && isThread) return false;
+    if (name === "Send Messages in Threads" && !isThread) return false;
+    return (have & bit) === 0n;
+  }).map(([, name]) => name);
+}
+
 function verifySignature(body: string, signature: string, timestamp: string, publicKey: string) {
   try {
     return ed25519.verify(
@@ -289,6 +308,19 @@ export const interactions = httpAction(async (ctx, request) => {
   const channel = interaction.channel ?? {};
   const threadId: string = interaction.channel_id;
   const isThread = THREAD_TYPES.has(channel.type);
+
+  // Discord tells us what the bot may do here. Without these the memo can't be
+  // filed or announced properly, so say what's missing instead of handing out a link.
+  const missing = missingBotPermissions(interaction.app_permissions, isThread);
+  if (missing.length > 0) {
+    return reply(
+      `⚠️ The memo bot can't work in this ${isThread ? "thread" : "channel"} yet. ` +
+        `It's missing: **${missing.join(", ")}**.\n` +
+        `Fix: Edit Category (or Edit Channel) → Permissions → add the bot's role and allow ${missing.join(", ")}. ` +
+        `Then run /memo again.`,
+      true,
+    );
+  }
   // For a thread, the text channel (and so the category) is its parent.
   // If Discord leaves out parent_id, resolveLocation finds it from the thread.
   const channelId: string = (isThread && channel.parent_id) || threadId;
