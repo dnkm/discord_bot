@@ -32,11 +32,11 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly AUTH_DISCORD_CLIENT_ID: string;
   readonly AUTH_DISCORD_CLIENT_SECRET: string;
-  readonly SITE_URL: string | undefined;
-  readonly DISCORD_PUBLIC_KEY: string | undefined;
   readonly DISCORD_BOT_TOKEN: string | undefined;
-  readonly DISCORD_GUILD_IDS: string | undefined;
   readonly DISCORD_GUILD_ID: string | undefined;
+  readonly DISCORD_GUILD_IDS: string | undefined;
+  readonly DISCORD_PUBLIC_KEY: string | undefined;
+  readonly SITE_URL: string | undefined;
   readonly SUPER_ADMIN_DISCORD_IDS: string | undefined;
 };
 
