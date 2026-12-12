@@ -2,6 +2,7 @@ import { useMutation } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Link } from "./Link";
 import { memoPath, timeAgo } from "./util";
+import { forgetMemo } from "./recent";
 
 type Item = { threadId: string; title: string; updatedAt: number; updatedBy: string };
 
@@ -23,6 +24,7 @@ export default function MemoList({ memos, canDelete }: { memos: Item[]; canDelet
                 onClick={() => {
                   if (window.confirm(`Delete "${m.title || "(Untitled)"}" and all its history?`)) {
                     void remove({ threadId: m.threadId });
+                    forgetMemo(m.threadId);
                   }
                 }}
               >

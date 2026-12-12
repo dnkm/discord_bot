@@ -6,6 +6,7 @@ import CategoryPage from "./CategoryPage";
 import { AdminCategories, AdminGuilds } from "./Admin";
 import Gate, { Centered } from "./Gate";
 import UserBadge from "./UserBadge";
+import { useSupersededByNewerTab } from "./singleTab";
 
 function usePath() {
   const [path, setPath] = useState(window.location.pathname);
@@ -28,8 +29,17 @@ function Route({ path }: { path: string }) {
 
 export default function App() {
   const path = usePath();
+  const [superseded, dismiss] = useSupersededByNewerTab();
   return (
     <Gate>
+      {superseded && (
+        <div className="banner">
+          <span>Memos are open in a newer tab. You can close this one.</span>
+          <button className="secondary" onClick={dismiss}>
+            Keep using this tab
+          </button>
+        </div>
+      )}
       <Route path={path} />
     </Gate>
   );

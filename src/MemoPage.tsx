@@ -6,6 +6,8 @@ import UserBadge from "./UserBadge";
 import { categoryPath, timeAgo } from "./util";
 import { Link } from "./Link";
 import { formatMarkdown } from "./format";
+import RecentList from "./RecentList";
+import { rememberMemo } from "./recent";
 
 import type { Doc } from "../convex/_generated/dataModel";
 import { Centered } from "./Gate";
@@ -39,6 +41,10 @@ function MemoView({
   categoryName: string | null;
 }) {
   const save = useMutation(api.memos.save);
+
+  useEffect(() => {
+    rememberMemo(threadId, memo.title);
+  }, [threadId, memo.title]);
 
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState("");
@@ -206,6 +212,7 @@ function MemoView({
         </main>
       ) : (
         <main className="viewer">
+          <RecentList current={threadId} />
           <article>
             <h1 className="doc-title">{memo?.title || "(Untitled)"}</h1>
             <Markdown text={memo?.content ?? ""} />
