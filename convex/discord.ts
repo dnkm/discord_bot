@@ -88,7 +88,10 @@ export const handleMemoCommand = internalMutation({
   },
 });
 
-/** Finds the channel's category and the server/category names, then files the memo. */
+/**
+ * Finds the channel's category and the server/category names, then files the memo.
+ * Uses the server's channel list, which the bot can read even for channels it can't view.
+ */
 export const resolveLocation = internalAction({
   args: { threadId: v.string(), guildId: v.string(), channelId: v.string() },
   returns: v.null(),
@@ -108,37 +111,42 @@ export const resolveLocation = internalAction({
       return null;
     }
 
-    let channelRes = await discordGet(`/channels/${channelId}`);
-    if (!channelRes.ok) throw new Error(`Channel lookup failed (${channelRes.status})`);
-    let channel = (await channelRes.json()) as { type: number; parent_id?: string | null };
-    // Given a thread (no parent in the interaction payload): step up to its text channel.
-    if (THREAD_TYPES.has(channel.type) && channel.parent_id) {
-      channelId = channel.parent_id;
-      channelRes = await discordGet(`/channels/${channelId}`);
-      if (!channelRes.ok) throw new Error(`Channel lookup failed (${channelRes.status})`);
-      channel = (await channelRes.json()) as { type: number; parent_id?: string | null };
-    }
-
-    let categoryId = UNCATEGORIZED;
-    let categoryName = "Uncategorized";
-    if (channel.parent_id) {
-      const catRes = await discordGet(`/channels/${channel.parent_id}`);
-      if (!catRes.ok) throw new Error(`Category lookup failed (${catRes.status})`);
-      const cat = (await catRes.json()) as { name: string };
-      categoryId = channel.parent_id;
-      categoryName = cat.name;
-    }
-
     const guildRes = await discordGet(`/guilds/${guildId}`);
-    const guildName = guildRes.ok ? ((await guildRes.json()) as { name: string }).name : null;
+    if (!guildRes.ok) {
+      throw new Error(
+        `Server lookup failed (${guildRes.status}). Is the bot a member of server ${guildId}?`,
+      );
+    }
+    const guildName = ((await guildRes.json()) as { name: string }).name;
+
+    const listRes = await discordGet(`/guilds/${guildId}/channels`);
+    if (!listRes.ok) throw new Error(`Channel list lookup failed (${listRes.status})`);
+    type Channel = { id: string; name: string; type: number; parent_id?: string | null };
+    const channels = (await listRes.json()) as Channel[];
+    const byId = new Map(channels.map((c) => [c.id, c]));
+
+    // The list has no threads. If we were handed a thread, ask for its parent channel.
+    if (!byId.has(channelId)) {
+      const res = await discordGet(`/channels/${channelId}`);
+      if (!res.ok) {
+        throw new Error(
+          `Thread lookup failed (${res.status}). The bot may not be able to view channel ${channelId}.`,
+        );
+      }
+      const thread = (await res.json()) as Channel;
+      if (thread.parent_id) channelId = thread.parent_id;
+    }
+
+    const parentId = byId.get(channelId)?.parent_id ?? null;
+    const category = parentId ? byId.get(parentId) : undefined;
 
     await ctx.runMutation(internal.discord.fileMemo, {
       threadId,
       guildId,
       guildName,
       channelId,
-      categoryId,
-      categoryName,
+      categoryId: category ? category.id : UNCATEGORIZED,
+      categoryName: category ? category.name : "Uncategorized",
     });
     return null;
   },
