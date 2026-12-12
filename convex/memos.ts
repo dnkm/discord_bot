@@ -128,6 +128,13 @@ export const save = mutation({
       updatedAt: Date.now(),
       updatedBy: author,
     });
+    // Saving ends the edit session: free the lock for others.
+    const lock = await ctx.db
+      .query("editLocks")
+      .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
+      .unique();
+    if (lock !== null) await ctx.db.delete(lock._id);
+
     await ctx.scheduler.runAfter(NOTICE_DELAY_MS, internal.discord.notifyThread, {
       threadId: args.threadId,
       version,

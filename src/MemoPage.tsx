@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import Markdown from "./Markdown";
 import UserBadge from "./UserBadge";
-import { categoryPath, setLeaveGuard, timeAgo } from "./util";
+import { categoryPath, setLeaveGuard, timeAgo, useNow } from "./util";
 
 const UNSAVED_PROMPT = "You have unsaved changes. Leave without saving?";
 import { Link } from "./Link";
@@ -68,16 +68,58 @@ function MemoView({
   const [saved, setSaved] = useState({ title: "", content: "" });
   const dirty = editing && (title !== saved.title || content !== saved.content);
 
-  const startEditing = useCallback(() => {
-    setTitle(memo?.title ?? "");
-    setContent(memo?.content ?? "");
-    setSaved({ title: memo?.title ?? "", content: memo?.content ?? "" });
-    setEditorKey((k) => k + 1);
-    setRichError(null);
-    setBaseVersion(memo?.version ?? 0);
-    setError(null);
-    setEditing(true);
-  }, [memo]);
+  // One editor at a time: the edit lock (see convex/locks.ts).
+  const lock = useQuery(api.locks.get, { threadId });
+  const acquireLock = useMutation(api.locks.acquire);
+  const releaseLock = useMutation(api.locks.release);
+  const me = useQuery(api.users.me);
+  const now = useNow(lock ? 5_000 : null);
+  const lockedBy = lock && !lock.mine && lock.expiresAt > now ? lock.name : null;
+
+  /** Take the lock, then open the editor with the given starting text. */
+  const beginEdit = useCallback(
+    async (startTitle: string, startContent: string, force = false) => {
+      setError(null);
+      const res = await acquireLock({ threadId, force });
+      if (!res.ok) {
+        setError(`${res.name} is editing this memo right now. Try again when they're done.`);
+        return;
+      }
+      setTitle(startTitle);
+      setContent(startContent);
+      setSaved({ title: memo.title, content: memo.content });
+      setEditorKey((k) => k + 1);
+      setRichError(null);
+      setBaseVersion(memo.version);
+      setEditing(true);
+    },
+    [acquireLock, threadId, memo],
+  );
+  const startEditing = useCallback(
+    (force = false) => void beginEdit(memo.title, memo.content, force),
+    [beginEdit, memo],
+  );
+
+  // Keep the lock alive while editing; notice if someone took it over.
+  useEffect(() => {
+    if (!editing) return;
+    const beat = setInterval(() => {
+      acquireLock({ threadId })
+        .then((res) => {
+          if (!res.ok) setError(`${res.name} took over editing. Copy anything you need before leaving.`);
+        })
+        .catch(() => {});
+    }, 30_000);
+    return () => {
+      clearInterval(beat);
+    };
+  }, [editing, acquireLock, threadId]);
+
+  // Leaving the page while editing frees the lock.
+  useEffect(() => {
+    if (!editing) return;
+    return () => void releaseLock({ threadId }).catch(() => {});
+  }, [editing, releaseLock, threadId]);
 
   const doSave = useCallback(
     async (force = false) => {
@@ -146,6 +188,7 @@ function MemoView({
   const cancelEditing = () => {
     if (dirty && !window.confirm(UNSAVED_PROMPT)) return;
     setEditing(false);
+    setError(null);
   };
 
   return (
@@ -182,7 +225,28 @@ function MemoView({
             </button>
           </>
         ) : (
-          <button onClick={startEditing}>Edit</button>
+          <>
+            {lockedBy !== null && <span className="badge">✏️ {lockedBy} is editing</span>}
+            {lockedBy !== null && me?.isSuperAdmin ? (
+              <button
+                className="danger"
+                onClick={() => {
+                  if (window.confirm(`Take over editing from ${lockedBy}? Their unsaved changes may conflict.`))
+                    startEditing(true);
+                }}
+              >
+                Take over
+              </button>
+            ) : (
+              <button
+                onClick={() => startEditing()}
+                disabled={lockedBy !== null}
+                title={lockedBy !== null ? `${lockedBy} is editing` : undefined}
+              >
+                Edit
+              </button>
+            )}
+          </>
         )}
         <UserBadge />
       </header>
@@ -196,7 +260,7 @@ function MemoView({
           </span>
           {someoneElseSaved && (
             <>
-              <button className="secondary" onClick={startEditing}>
+              <button className="secondary" onClick={() => startEditing()}>
                 Load their version (discard mine)
               </button>
               <button className="danger" onClick={() => void doSave(true)}>
@@ -249,15 +313,8 @@ function MemoView({
             <History
               threadId={threadId}
               onRestore={(r) => {
-                setSaved({ title: memo.title, content: memo.content });
-                setEditorKey((k) => k + 1);
-                setRichError(null);
-                setTitle(r.title);
-                setContent(r.content);
-                setBaseVersion(memo.version);
-                setError(null);
                 setShowHistory(false);
-                setEditing(true);
+                void beginEdit(r.title, r.content);
               }}
             />
           )}

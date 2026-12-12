@@ -56,6 +56,14 @@ export default defineSchema({
     .index("by_category", ["guildId", "categoryId"])
     .index("by_guild", ["guildId"]),
 
+  // Who is editing a memo right now. Kept alive by a heartbeat while the editor is open.
+  editLocks: defineTable({
+    threadId: v.string(),
+    userId: v.id("users"),
+    name: v.string(),
+    expiresAt: v.number(),
+  }).index("by_threadId", ["threadId"]),
+
   // Previous content saved on every save, for restoring
   revisions: defineTable({
     threadId: v.string(),
