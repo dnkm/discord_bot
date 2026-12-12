@@ -1,9 +1,12 @@
-import { mutation, query } from "./_generated/server";
+import { mutation, query, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v } from "convex/values";
+import { requireMember } from "./users";
 
 export const get = query({
   args: { threadId: v.string() },
   handler: async (ctx, { threadId }) => {
+    await requireMember(ctx);
     return await ctx.db
       .query("memos")
       .withIndex("by_threadId", (q) => q.eq("threadId", threadId))
@@ -14,6 +17,7 @@ export const get = query({
 export const list = query({
   args: {},
   handler: async (ctx) => {
+    await requireMember(ctx);
     const memos = await ctx.db.query("memos").order("desc").take(100);
     return memos
       .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -30,15 +34,27 @@ export const list = query({
  * 번갈아 편집하는 방식: 내가 편집을 시작한 버전(baseVersion)이
  * 지금 저장된 버전과 다르면 누가 먼저 저장한 것이므로 덮어쓰지 않고 충돌을 알려준다.
  */
+// 연달아 저장해도 스레드 알림은 한 번만: 마지막 저장 후 이 시간이 지나면 알린다.
+const NOTICE_DELAY_MS = 60_000;
+
+async function scheduleNotice(ctx: MutationCtx, threadId: string, version: number) {
+  // 디스코드 채널/스레드 ID(숫자)로 만든 메모만 알림을 보낸다.
+  if (!/^\d{15,25}$/.test(threadId)) return;
+  await ctx.scheduler.runAfter(NOTICE_DELAY_MS, internal.discord.notifyThread, {
+    threadId,
+    version,
+  });
+}
+
 export const save = mutation({
   args: {
     threadId: v.string(),
     title: v.string(),
     content: v.string(),
     baseVersion: v.number(),
-    author: v.string(),
   },
   handler: async (ctx, args) => {
+    const author = (await requireMember(ctx)).name;
     const now = Date.now();
     const existing = await ctx.db
       .query("memos")
@@ -53,8 +69,9 @@ export const save = mutation({
         content: args.content,
         version: 1,
         updatedAt: now,
-        updatedBy: args.author,
+        updatedBy: author,
       });
+      await scheduleNotice(ctx, args.threadId, 1);
       return { ok: true as const, version: 1 };
     }
 
@@ -78,8 +95,9 @@ export const save = mutation({
       content: args.content,
       version,
       updatedAt: now,
-      updatedBy: args.author,
+      updatedBy: author,
     });
+    await scheduleNotice(ctx, args.threadId, version);
     return { ok: true as const, version };
   },
 });
@@ -87,6 +105,7 @@ export const save = mutation({
 export const revisions = query({
   args: { threadId: v.string() },
   handler: async (ctx, { threadId }) => {
+    await requireMember(ctx);
     return await ctx.db
       .query("revisions")
       .withIndex("by_threadId", (q) => q.eq("threadId", threadId))

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import Markdown from "./Markdown";
-import { navigate } from "./App";
-import { getAuthorName, setAuthorName, timeAgo } from "./util";
+import UserBadge from "./UserBadge";
+import { navigate, timeAgo } from "./util";
 
 type Memo = {
   threadId: string;
@@ -27,7 +27,6 @@ export default function MemoPage({ threadId }: { threadId: string }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
-  const [author, setAuthor] = useState(getAuthorName());
 
   const currentVersion = memo?.version ?? 0;
   const someoneElseSaved = editing && currentVersion !== baseVersion;
@@ -42,13 +41,6 @@ export default function MemoPage({ threadId }: { threadId: string }) {
 
   const doSave = useCallback(
     async (force = false) => {
-      let name = author.trim();
-      if (!name) {
-        name = (window.prompt("이름을 알려주세요 (수정 기록에 표시돼요)") ?? "").trim();
-        if (!name) return;
-        setAuthorName(name);
-        setAuthor(name);
-      }
       setSaving(true);
       setError(null);
       try {
@@ -57,7 +49,6 @@ export default function MemoPage({ threadId }: { threadId: string }) {
           title: title.trim(),
           content,
           baseVersion: force ? currentVersion : baseVersion,
-          author: name,
         })) as { ok: boolean };
         if (res.ok) {
           setEditing(false);
@@ -70,7 +61,7 @@ export default function MemoPage({ threadId }: { threadId: string }) {
         setSaving(false);
       }
     },
-    [author, save, threadId, title, content, baseVersion, currentVersion],
+    [save, threadId, title, content, baseVersion, currentVersion],
   );
 
   // Ctrl/Cmd + S 로 저장
@@ -134,6 +125,7 @@ export default function MemoPage({ threadId }: { threadId: string }) {
         ) : (
           <button onClick={startEditing}>편집</button>
         )}
+        <UserBadge />
       </header>
 
       {(someoneElseSaved || error) && (

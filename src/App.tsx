@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import MemoPage from "./MemoPage";
-import { timeAgo } from "./util";
+import Gate from "./Gate";
+import UserBadge from "./UserBadge";
+import { navigate, timeAgo } from "./util";
 
 function usePath() {
   const [path, setPath] = useState(window.location.pathname);
@@ -14,16 +16,14 @@ function usePath() {
   return path;
 }
 
-export function navigate(to: string) {
-  window.history.pushState(null, "", to);
-  window.dispatchEvent(new PopStateEvent("popstate"));
-}
-
 export default function App() {
   const path = usePath();
   const match = path.match(/^\/m\/([^/]+)\/?$/);
-  if (match) return <MemoPage threadId={decodeURIComponent(match[1])} />;
-  return <Home />;
+  return (
+    <Gate>
+      {match ? <MemoPage threadId={decodeURIComponent(match[1])} /> : <Home />}
+    </Gate>
+  );
 }
 
 type MemoSummary = {
@@ -41,6 +41,8 @@ function Home() {
     <div className="page">
       <header className="topbar">
         <h1>📝 메모장</h1>
+        <div className="spacer" />
+        <UserBadge />
       </header>
       <main className="home">
         <form
@@ -59,7 +61,7 @@ function Home() {
           <button type="submit">열기</button>
         </form>
         <p className="hint">
-          나중에는 디스코드 스레드에서 <code>/memo</code>를 치면 바로 링크가 생겨요.
+          디스코드 스레드에서 <code>/memo</code>를 치면 그 스레드 메모 링크가 생겨요.
         </p>
         <h2>최근 메모</h2>
         {memos === undefined ? (

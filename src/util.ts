@@ -8,10 +8,7 @@ export function timeAgo(ts: number): string {
   return new Date(ts).toLocaleString("ko-KR");
 }
 
-const NAME_KEY = "memo.authorName";
-export function getAuthorName(): string {
-  return localStorage.getItem(NAME_KEY) ?? "";
-}
-export function setAuthorName(name: string) {
-  localStorage.setItem(NAME_KEY, name);
+export function navigate(to: string) {
+  window.history.pushState(null, "", to);
+  window.dispatchEvent(new PopStateEvent("popstate"));
 }
